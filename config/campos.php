@@ -44,7 +44,14 @@ return array(
 		// Vira o título do post (não é gravado como meta).
 		'titulo'       => 'tituloCampanha',
 
-		// URL da imagem de capa (baixada e definida como imagem de destaque).
+		// Imagem(ns) de destaque escolhida(s) no formulário: a primeira vira a
+		// capa (imagem de destaque do post, usada na hero da página da
+		// inscrição). Aceita lista de URLs ou de objetos com "url". Tem
+		// prioridade sobre o campo de capa abaixo.
+		'capa_destaque' => 'imagensDestaque',
+
+		// URL da imagem de capa (baixada e definida como imagem de destaque),
+		// usada quando não há imagem de destaque.
 		'capa'         => 'imagemCapaUrl',
 
 		// Quando 'campo' tiver o valor 'oculta', a capa é a imagem padrão
@@ -60,6 +67,44 @@ return array(
 			'subcampo' => 'seconds',
 			'meta'     => 'submitted_at',
 		),
+
+		// Número do post no WordPress que o formulário guardou de um envio
+		// anterior. Usado quando o identificador acima ainda não está gravado
+		// (inscrições antigas): o post é atualizado e passa a ter o
+		// identificador. Não é gravado como meta.
+		'post_wp'      => 'wordpressPostId',
+
+		// Ano da edição (2026, 2027…): vira o termo da taxonomia Edição com o
+		// mesmo slug, criado se ainda não existir. Sem o campo, vale a edição
+		// das Configurações. Não é gravado como meta.
+		'edicao'       => 'edicao',
+
+		// Premiação: o valor de 'subcampo' escolhe os termos da taxonomia
+		// Status. Quando o campo vem no envio, os termos de premiação da
+		// inscrição ficam exatamente como indicado (null = nenhum). Sem o
+		// campo, o Status de premiação não é alterado. Termos que não existem
+		// no site são ignorados.
+		'premiacao'    => array(
+			'campo'    => 'premiacao',
+			'subcampo' => 'tipo',
+			'termos'   => array(
+				'destaque_nacional'   => array( 'premiada', 'destaque' ),
+				'pratica_inspiradora' => array( 'premiada', 'inspiradora' ),
+				'mencao_honrosa'      => array( 'honrosa' ),
+			),
+		),
+
+		// Sorteio: true marca o termo indicado no Status, false o remove.
+		// Sem o campo, o sorteio não é alterado. O ciclo é gravado pela lista
+		// 'numero' abaixo.
+		'sorteio'      => array(
+			'campo' => 'sorteada',
+			'termo' => 'sorteada',
+		),
+
+		// Data/hora do envio (ISO 8601). Um envio mais antigo que o último
+		// já gravado é recusado, para não desfazer uma atualização.
+		'atualizado_em' => 'atualizadoEm',
 
 		// Campos usados nas telas do painel (colunas, busca e duplicadas).
 		'nome'         => 'nomeCompleto',
@@ -91,13 +136,18 @@ return array(
 		'reflexaoFinal', 'reflexaoDeuCerto', 'reflexaoMelhorar', 'reflexaoContinuidade',
 		// Imagem de capa e proteção (gravados também como meta).
 		'imagemCapaUrl', 'termoImagemProtecaoOpcao',
+		// Classificação e controle (formulário de 2026 em diante).
+		'categoria', 'categoriaSlug', 'atualizadoEm',
+		// Quantidades informadas em "Outro" e avaliação.
+		'grupoOrganizadorOutroQuantidade', 'parceriasOutroQuantidade', 'materiaisOutroQuantidade',
+		'acoesOutroQuantidade', 'elegibilidadeStatus', 'auditoriaStatus', 'mencaoHonrosaJustificativa',
 	),
 
 	/*
 	 * Número inteiro.
 	 */
 	'numero'           => array(
-		'pontuacao',
+		'pontuacao', 'sorteioCiclo',
 	),
 
 	/*
@@ -113,6 +163,14 @@ return array(
 	 */
 	'objeto'           => array(
 		'grupoOrganizador', 'parcerias', 'alcanceSocial', 'materiais', 'acoes', 'pontuacaoDetalhada',
+		// Imagem de destaque (também define a capa: ver 'capa_destaque').
+		'imagensDestaque',
+		// Avaliação.
+		'pontuacaoAuditoria',
+		// Registro do consentimento de uso de imagem e voz.
+		'termoAutorizacaoImagemVoz', 'aceiteTermoUsoImagemVozProtecaoDados',
+		// Verdadeiro/falso (gravado como JSON: true ou false).
+		'semNumero',
 	),
 
 	/*
@@ -141,4 +199,23 @@ return array(
 	 *     'titulo' => 'tituloCampanha',
 	 */
 	'apelidos'         => array(),
+
+	/*
+	 * Campos que o formulário envia e que, de propósito, NÃO são gravados
+	 * (controle interno do formulário, dados da conta de quem preencheu, ou
+	 * informação que já chega em outro campo). Ficam fora da lista de
+	 * "campos recebidos e não configurados".
+	 */
+	'ignorar'          => array(
+		// Sincronização com o WordPress (controle do formulário).
+		'wordpressSyncedAt', 'wordpressSyncStatus', 'wordpressLastSyncAttemptAt', 'wordpressSyncError',
+		// Fluxo de envio e auditoria (controle do formulário).
+		'submissionStatus', 'returnedToDraftAt', 'returnedToDraftBy', 'returnReason',
+		'elegibilidadeUpdatedAt', 'elegibilidadeUpdatedBy', 'auditoriaAtual', 'auditoriaUpdatedAt',
+		'auditoriaUpdatedBy',
+		// Menção honrosa: já chega em "premiacao".
+		'mencaoHonrosa', 'mencaoHonrosaPor',
+		// Conta de quem preencheu (dado pessoal; nome e e-mail do proponente já são gravados).
+		'userId', 'userEmail', 'userName',
+	),
 );

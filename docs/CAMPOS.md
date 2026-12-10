@@ -43,9 +43,50 @@ Se o download falhar: `attachment_id` 0, `url` igual a `url_original` e `local` 
 | `capa` | URL baixada e definida como imagem de destaque. Liste-o também em `texto` se o tema precisar da URL. |
 | `protecao` | Quando `campo` tem o valor `oculta`, a capa é a imagem padrão das Configurações e as imagens do participante não viram capa. |
 | `enviado_em` | Data do envio. `campo` + `subcampo` (ex.: `submittedAt.seconds`) gravado como inteiro em `meta`. Sem subcampo, use `''`. |
+| `capa_destaque` | Imagem de destaque escolhida no formulário (hoje `imagensDestaque`). A primeira vira a capa e a hero da página da inscrição, com prioridade sobre `capa`. Aceita uma URL, um objeto com `url` ou uma lista de URLs/objetos. Liste-o também em `objeto` para guardar o valor. |
+| `post_wp` | Número do post já criado no WordPress (hoje `wordpressPostId`). Usado só quando nenhuma inscrição tem o identificador do envio, como nas inscrições antigas. O post é atualizado e passa a guardar o identificador. Se ele já guardar **outro** identificador, o envio é recusado com 409. Se não for uma inscrição, o campo é ignorado. |
+| `edicao` | Ano da edição (hoje `edicao`). Vira o termo da taxonomia Edição com o mesmo slug, criado se não existir, e substitui a edição da inscrição. Sem o campo, ou com um valor que não é ano, vale a edição das Configurações. |
+| `premiacao` | `campo` + `subcampo` (hoje `premiacao.tipo`) e `termos`, que diz quais termos de Status cada valor marca. Quando o campo vem no envio, os termos de premiação ficam exatamente como indicado; `null` retira todos. Valor fora do mapa: nada muda. |
+| `sorteio` | `campo` (hoje `sorteada`): `true` marca o `termo` (`sorteada`) e `false` o retira. Sem o campo, nada muda. |
+| `atualizado_em` | Data do envio em ISO 8601 (hoje `atualizadoEm`). Um envio mais antigo que o gravado é ignorado (resposta 200 com `"ignorada": true`). Liste-o também em `texto` para que seja gravado. |
 | `nome`, `email`, `instituicao`, `municipio`, `estado`, `pontuacao` | Usados só nas telas do painel: colunas, busca e "possíveis duplicadas". Devem apontar para campos que também estejam nas listas. |
 
 Deixe um papel vazio (`''`) para desligá-lo.
+
+### Mapa da premiação
+
+```php
+'premiacao' => array(
+	'campo'    => 'premiacao',
+	'subcampo' => 'tipo',
+	'termos'   => array(
+		'destaque_nacional'   => array( 'premiada', 'destaque' ),
+		'pratica_inspiradora' => array( 'premiada', 'inspiradora' ),
+		'mencao_honrosa'      => array( 'honrosa' ),
+	),
+),
+```
+
+À esquerda fica o valor enviado pelo formulário; à direita, os slugs dos termos de Status. Uma nova categoria de prêmio é uma linha nova aqui, desde que o termo exista em *Inscrições → Status* e o tema saiba exibi-lo. Termos de Status que não aparecem neste mapa nem no sorteio nunca são alterados pelo formulário.
+
+## Campos ignorados de propósito (`ignorar`)
+
+Campos que o formulário envia e que **não devem** ser gravados ficam na lista `ignorar`: controle interno do formulário, dados da conta de quem preencheu ou informação que já chega em outro campo. Eles não são gravados e não aparecem em "Campos recebidos e não configurados". Para passar a gravar um deles, tire-o de `ignorar` e coloque-o na lista do tipo certo.
+
+## Capa
+
+Ordem usada para definir a imagem de destaque:
+
+1. Se a inscrição oculta as imagens (`protecao`): a imagem padrão.
+2. A primeira imagem de `capa_destaque`; sem ela, a URL de `capa`.
+3. A primeira imagem pública baixada.
+4. Sem nenhuma imagem liberada: a imagem padrão. A inscrição nunca fica sem capa.
+
+A imagem padrão é a URL definida em Configurações. Se ela já estiver na Biblioteca de Mídia do próprio site, o anexo existente é usado, sem baixar uma cópia.
+
+## Imagens em reenvios
+
+Num reenvio, uma imagem com a **mesma URL** de um envio anterior é reaproveitada: o anexo continua o mesmo, com título, legenda e curadoria, e nada é baixado de novo. Se a capa tiver a mesma URL de uma imagem pública, ela usa esse mesmo anexo, sem uma cópia separada. Só imagens novas são baixadas. Imagens que deixaram de ser usadas são apagadas, **exceto** as usadas em outra parte do site: como imagem de destaque de outro post ou nas listas de fotos do Portal de Resultados (metas `_portal_fotos_*`, filtro `cedu_inscricoes_metas_com_anexos`).
 
 ## Receitas
 

@@ -78,6 +78,11 @@ $chave     = wp_generate_password( 32, false );
 $receb_orig    = get_option( Config::OPCAO_RECEBIMENTO, null );
 $ignorad_orig  = get_option( Config::OPCAO_CAMPOS_IGNORADOS, null );
 
+// A imagem padrão configurada no site pode não existir neste ambiente (por exemplo,
+// um clone local sem as imagens de produção): o teste usa a URL pública padrão.
+$cedu_inscricoes_url_padrao = static fn() => Config::IMAGEM_URL_PADRAO;
+add_filter( 'cedu_inscricoes_imagem_padrao_url', $cedu_inscricoes_url_padrao );
+
 wp_set_current_user( 0 );
 
 echo "== Chave ==\n";
@@ -127,7 +132,7 @@ $payload = array(
 	),
 	'imagemCapaUrl'          => $img,
 	'imagem_1_publica'       => array( 'url' => $img, 'caption' => '', 'source' => 'evidenciasAcoes', 'sourceIndex' => 0 ),
-	'imagem_2_publica'       => array( 'url' => $img, 'caption' => 'Legenda própria' ),
+	'imagem_2_publica'       => array( 'url' => $img . '?v=2', 'caption' => 'Legenda própria' ),
 	'imagem_3_publica'       => null,
 	'nomeSocial'             => array( 'array', 'em', 'campo', 'de', 'texto' ),
 	'linksMateriais'         => array( 'https://example.org/arquivo%20final.pdf?a=1&b=2' ),
@@ -160,13 +165,13 @@ cedu_inscricoes_t( 'título da inscrição com aspas e barra', get_post_field( '
 cedu_inscricoes_t( 'imagem_3 null não gera meta', ! metadata_exists( 'post', $pid, 'imagem_3_publica' ) );
 cedu_inscricoes_t( 'mídia baixada tem autor', (int) get_post_field( 'post_author', (int) ( $i1['attachment_id'] ?? 0 ) ) === Config::autor() );
 $capa1 = (int) get_post_thumbnail_id( $pid );
-cedu_inscricoes_t( 'capa baixada de imagemCapaUrl', $capa1 > 0 && (int) get_post_field( 'post_parent', $capa1 ) === $pid );
+cedu_inscricoes_t( 'capa = mesma URL da imagem 1: reaproveita o anexo, sem cópia', $capa1 > 0 && $capa1 === (int) ( $i1['attachment_id'] ?? -1 ) );
 $ed = wp_get_object_terms( $pid, Esquema::TAX_EDICAO, array( 'fields' => 'slugs' ) );
 if ( get_term_by( 'slug', Config::edicao(), Esquema::TAX_EDICAO ) ) {
 	cedu_inscricoes_t( 'edição atribuída', array( Config::edicao() ) === $ed );
 }
 $antigos = Midia::anexos_do_importador( $pid );
-cedu_inscricoes_t( '3 anexos do importador (capa + 2 públicas)', 3 === count( $antigos ) );
+cedu_inscricoes_t( '2 anexos do importador (imagens 1 e 2; a capa é a imagem 1)', 2 === count( $antigos ) );
 cedu_inscricoes_t( 'lista: URL com %20 e & preservada', json_decode( (string) get_post_meta( $pid, 'linksMateriais', true ), true ) === array( 'https://example.org/arquivo%20final.pdf?a=1&b=2' ) );
 $grupo = json_decode( (string) get_post_meta( $pid, 'grupoOrganizador', true ), true );
 cedu_inscricoes_t( 'objeto: HTML removido, número mantido', is_array( $grupo ) && ! str_contains( (string) $grupo['nome'], '<' ) && 4 === $grupo['membros'], (string) ( $grupo['nome'] ?? '' ) );
@@ -189,7 +194,7 @@ unset( $payload['imagem_2_publica'] );
 $res2 = cedu_inscricoes_req( $payload, $chave );
 cedu_inscricoes_t( 'reenvio → 200 no mesmo post', 200 === $res2->get_status() && (int) $res2->get_data()['post_id'] === $pid );
 cedu_inscricoes_t( 'título atualizado', get_the_title( $pid ) === $prefixo . ' Campanha v2' );
-cedu_inscricoes_t( 'mídia antiga substituída foi apagada', array() === array_filter( $antigos, 'CemadenInscricoes\cedu_inscricoes_existe' ) );
+cedu_inscricoes_t( 'reenvio: imagem 1 (mesma URL) reaproveitada, imagem 2 (removida do envio) apagada', cedu_inscricoes_existe( (int) $i1['attachment_id'] ) && (int) ( json_decode( (string) get_post_meta( $pid, 'imagem_1_publica', true ), true )['attachment_id'] ?? 0 ) === (int) $i1['attachment_id'] && ! cedu_inscricoes_existe( (int) $i2['attachment_id'] ) );
 cedu_inscricoes_t( 'anexo manual preservado', cedu_inscricoes_existe( $manual ) );
 cedu_inscricoes_t( 'imagem_2 ausente no reenvio sumiu', ! metadata_exists( 'post', $pid, 'imagem_2_publica' ) );
 $padrao = (int) get_post_thumbnail_id( $pid );
@@ -216,6 +221,189 @@ cedu_inscricoes_t( 'apelido com nome inválido é descartado', ! isset( Esquema:
 remove_filter( 'cedu_inscricoes_campos', $filtro );
 Esquema::recarregar();
 Repositorio::apagar( $pap );
+
+echo "\n== Formulário 2026: vínculo, edição, Status e data ==\n";
+$status_de = static function ( int $id ): array {
+	$s = wp_get_object_terms( $id, Esquema::TAX_STATUS, array( 'fields' => 'slugs' ) );
+	$s = is_wp_error( $s ) ? array() : $s;
+	sort( $s );
+	return $s;
+};
+$termo_existe = static fn( string $slug ): bool => (bool) get_term_by( 'slug', $slug, Esquema::TAX_STATUS );
+$tem_status   = $termo_existe( 'premiada' ) && $termo_existe( 'destaque' ) && $termo_existe( 'honrosa' ) && $termo_existe( 'sorteada' );
+
+// Inscrição "antiga": criada sem identificador do formulário, com Status marcado à mão.
+$legado = (int) wp_insert_post( array( 'post_type' => Esquema::POST_TYPE, 'post_status' => 'publish', 'post_title' => $prefixo . ' legado' ) );
+if ( $tem_status ) {
+	wp_set_object_terms( $legado, array( 'premiada', 'destaque' ), Esquema::TAX_STATUS );
+}
+$env = array(
+	'id'              => $prefixo . '-LEG',
+	'wordpressPostId' => $legado,
+	'tituloCampanha'  => $prefixo . ' legado atualizado',
+	'edicao'          => 2026,
+	'categoria'       => 'Organizações Sociais',
+	'categoriaSlug'   => 'organizacoes_sociais',
+	'premiacao'       => array( 'tipo' => 'mencao_honrosa', 'rotulo' => 'Menção Honrosa', 'destaqueNacional' => false, 'praticaInspiradora' => false, 'mencaoHonrosa' => true ),
+	'sorteada'        => true,
+	'sorteioCiclo'    => 2,
+	'atualizadoEm'    => '2026-12-09T17:00:00.000Z',
+);
+$r = cedu_inscricoes_req( $env, $chave );
+cedu_inscricoes_t( 'wordpressPostId: atualiza a inscrição antiga (200, mesmo post)', 200 === $r->get_status() && (int) $r->get_data()['post_id'] === $legado );
+cedu_inscricoes_t( 'inscrição antiga passa a ter o identificador do formulário', $prefixo . '-LEG' === get_post_meta( $legado, 'firebase_id', true ) );
+cedu_inscricoes_t( 'nenhuma inscrição nova criada', 0 === Repositorio::contar( array( 'busca' => $prefixo . ' legado' ) ) - 1 );
+if ( $tem_status ) {
+	cedu_inscricoes_t( 'Status sincronizado: menção honrosa + sorteada (premiada/destaque saem)', array( 'honrosa', 'sorteada' ) === $status_de( $legado ) );
+}
+cedu_inscricoes_t( 'sorteioCiclo, categoria e atualizadoEm gravados', '2' === get_post_meta( $legado, 'sorteioCiclo', true ) && 'organizacoes_sociais' === get_post_meta( $legado, 'categoriaSlug', true ) && '' !== get_post_meta( $legado, 'atualizadoEm', true ) );
+cedu_inscricoes_t( 'campos novos não aparecem como "não configurados"', ! array_intersect( array_keys( (array) get_option( Config::OPCAO_CAMPOS_IGNORADOS, array() ) ), array( 'wordpressPostId', 'edicao', 'premiacao', 'sorteada', 'sorteioCiclo', 'categoria', 'categoriaSlug', 'atualizadoEm' ) ) );
+
+// Envio mais antigo: nada muda.
+$antigo = $env;
+$antigo['tituloCampanha'] = 'NÃO DEVE GRAVAR';
+$antigo['atualizadoEm']   = '2026-12-01T10:00:00.000Z';
+$r = cedu_inscricoes_req( $antigo, $chave );
+cedu_inscricoes_t( 'envio mais antigo: 200, ignorado, nada alterado', 200 === $r->get_status() && true === $r->get_data()['ignorada'] && get_the_title( $legado ) === $prefixo . ' legado atualizado' );
+
+if ( $tem_status ) {
+	// Sem o campo: não mexe. Tipo desconhecido: não mexe.
+	$sem = $env;
+	unset( $sem['premiacao'], $sem['sorteada'], $sem['wordpressPostId'] );
+	$sem['atualizadoEm'] = '2026-12-09T18:00:00.000Z';
+	cedu_inscricoes_req( $sem, $chave );
+	cedu_inscricoes_t( 'sem os campos de Status: nada muda (achado pelo id, sem wordpressPostId)', array( 'honrosa', 'sorteada' ) === $status_de( $legado ) );
+	$sem['premiacao']    = array( 'tipo' => 'valor_desconhecido' );
+	$sem['atualizadoEm'] = '2026-12-09T18:01:00.000Z';
+	cedu_inscricoes_req( $sem, $chave );
+	cedu_inscricoes_t( 'tipo de premiação desconhecido: nada muda', array( 'honrosa', 'sorteada' ) === $status_de( $legado ) );
+
+	// Destaque nacional e sorteio desligado.
+	$sem['premiacao']    = array( 'tipo' => 'destaque_nacional' );
+	$sem['sorteada']     = false;
+	$sem['sorteioCiclo'] = null;
+	$sem['atualizadoEm'] = '2026-12-09T18:02:00.000Z';
+	cedu_inscricoes_req( $sem, $chave );
+	cedu_inscricoes_t( 'destaque nacional = premiada + destaque; sorteada removida', array( 'destaque', 'premiada' ) === $status_de( $legado ) );
+	cedu_inscricoes_t( 'sorteioCiclo null: meta removida', ! metadata_exists( 'post', $legado, 'sorteioCiclo' ) );
+
+	// Premiação null remove a premiação.
+	$sem['premiacao']    = array( 'tipo' => null );
+	$sem['atualizadoEm'] = '2026-12-09T18:03:00.000Z';
+	cedu_inscricoes_req( $sem, $chave );
+	cedu_inscricoes_t( 'premiação null: nenhum Status de premiação', array() === $status_de( $legado ) );
+}
+
+// Conflito: wordpressPostId de uma inscrição ligada a outro identificador.
+$r = cedu_inscricoes_req( array( 'id' => $prefixo . '-OUTRO', 'wordpressPostId' => $legado, 'tituloCampanha' => 'NÃO DEVE GRAVAR' ), $chave );
+cedu_inscricoes_t( 'wordpressPostId de outra inscrição → 409, nada alterado', 409 === $r->get_status() && get_the_title( $legado ) === $prefixo . ' legado atualizado' && 0 === Repositorio::contar( array( 'busca' => $prefixo . '-OUTRO' ) ) );
+
+// wordpressPostId que não é inscrição: ignorado, cria uma nova.
+$pagina = (int) wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => $prefixo . ' página' ) );
+$r      = cedu_inscricoes_req( array( 'id' => $prefixo . '-PAG', 'wordpressPostId' => $pagina, 'tituloCampanha' => $prefixo . ' via página' ), $chave );
+$via    = (int) ( $r->get_data()['post_id'] ?? 0 );
+cedu_inscricoes_t( 'wordpressPostId que não é inscrição: ignorado, cria nova (201)', 201 === $r->get_status() && $via !== $pagina && 'page' === get_post_type( $pagina ) && get_the_title( $pagina ) === $prefixo . ' página' );
+
+// Edição nova criada automaticamente.
+$ano_teste = '2099';
+$existia   = (bool) get_term_by( 'slug', $ano_teste, Esquema::TAX_EDICAO );
+$r         = cedu_inscricoes_req( array( 'id' => $prefixo . '-ED', 'tituloCampanha' => $prefixo . ' edição', 'edicao' => 2099 ), $chave );
+$ed_id     = (int) ( $r->get_data()['post_id'] ?? 0 );
+cedu_inscricoes_t( 'edição 2099: termo criado e atribuído (só ela)', array( $ano_teste ) === wp_get_object_terms( $ed_id, Esquema::TAX_EDICAO, array( 'fields' => 'slugs' ) ) );
+$r = cedu_inscricoes_req( array( 'id' => $prefixo . '-ED2', 'tituloCampanha' => $prefixo . ' edição inválida', 'edicao' => 'dois mil' ), $chave );
+cedu_inscricoes_t( 'edição inválida: vale a edição das Configurações', array( Config::edicao() ) === wp_get_object_terms( (int) $r->get_data()['post_id'], Esquema::TAX_EDICAO, array( 'fields' => 'slugs' ) ) || '' === Config::edicao() );
+
+// Foto usada pelo Portal nunca é apagada.
+$rp   = cedu_inscricoes_req( array( 'id' => $prefixo . '-POR', 'tituloCampanha' => $prefixo . ' portal', 'imagem_1_publica' => array( 'url' => $img . '?v=portal', 'caption' => 'p' ) ), $chave );
+$ppid = (int) ( $rp->get_data()['post_id'] ?? 0 );
+$foto = (int) ( json_decode( (string) get_post_meta( $ppid, 'imagem_1_publica', true ), true )['attachment_id'] ?? 0 );
+update_post_meta( $pagina, '_portal_fotos_teste_icamp', '1,' . $foto . ',2' );
+cedu_inscricoes_req( array( 'id' => $prefixo . '-POR', 'tituloCampanha' => $prefixo . ' portal' ), $chave );
+cedu_inscricoes_t( 'reenvio sem a foto: foto usada pelo Portal preservada', $foto > 0 && cedu_inscricoes_existe( $foto ) );
+Repositorio::apagar( $ppid );
+cedu_inscricoes_t( 'inscrição apagada: foto usada pelo Portal preservada', cedu_inscricoes_existe( $foto ) );
+
+// Limpeza destes casos.
+delete_post_meta( $pagina, '_portal_fotos_teste_icamp' );
+wp_delete_attachment( $foto, true );
+wp_delete_post( $pagina, true );
+foreach ( array( $legado, $via, $ed_id, (int) $r->get_data()['post_id'] ) as $x ) {
+	Repositorio::apagar( $x );
+}
+if ( ! $existia && ( $t = get_term_by( 'slug', $ano_teste, Esquema::TAX_EDICAO ) ) ) {
+	wp_delete_term( (int) $t->term_id, Esquema::TAX_EDICAO );
+}
+
+echo "\n== Capa (imagensDestaque), capa padrão e campos do formulário 2026 ==\n";
+global $wpdb;
+$u1 = $img . '?v=d1';
+$u2 = $img . '?v=d2';
+$base_d = array(
+	'id'                                   => $prefixo . '-DEST',
+	'tituloCampanha'                       => $prefixo . ' destaque',
+	'imagem_1_publica'                     => array( 'url' => $u1, 'caption' => 'um' ),
+	'imagem_2_publica'                     => array( 'url' => $u2, 'caption' => 'dois' ),
+	'imagemCapaUrl'                        => $u1,
+	'imagensDestaque'                      => array( array( 'url' => $u2, 'caption' => 'destaque' ) ),
+	'semNumero'                            => true,
+	'aceiteTermoUsoImagemVozProtecaoDados' => true,
+	'termoAutorizacaoImagemVoz'            => array( 'versao' => 'v1', 'aceito' => true ),
+	'acoesOutroQuantidade'                 => '3',
+	'elegibilidadeStatus'                  => 'elegivel',
+	'userEmail'                            => 'conta@example.org',
+	'wordpressSyncStatus'                  => 'ok',
+	'auditoriaAtual'                       => array( 'x' => 1 ),
+);
+$rd   = cedu_inscricoes_req( $base_d, $chave );
+$dpid = (int) ( $rd->get_data()['post_id'] ?? 0 );
+$dj2  = json_decode( (string) get_post_meta( $dpid, 'imagem_2_publica', true ), true );
+cedu_inscricoes_t( 'imagensDestaque (objetos) vira a capa, com prioridade sobre imagemCapaUrl', (int) get_post_thumbnail_id( $dpid ) === (int) ( $dj2['attachment_id'] ?? -1 ) );
+cedu_inscricoes_t( 'capa por imagensDestaque reaproveita a imagem pública (2 anexos, sem cópia)', 2 === count( Midia::anexos_da_inscricao( $dpid ) ) );
+cedu_inscricoes_t( 'semNumero e aceite gravados como JSON true', 'true' === get_post_meta( $dpid, 'semNumero', true ) && 'true' === get_post_meta( $dpid, 'aceiteTermoUsoImagemVozProtecaoDados', true ) );
+cedu_inscricoes_t( 'termo de autorização, quantidade e elegibilidade gravados', is_array( json_decode( (string) get_post_meta( $dpid, 'termoAutorizacaoImagemVoz', true ), true ) ) && '3' === get_post_meta( $dpid, 'acoesOutroQuantidade', true ) && 'elegivel' === get_post_meta( $dpid, 'elegibilidadeStatus', true ) );
+cedu_inscricoes_t( 'campos da lista "ignorar": não gravados nem registrados', ! metadata_exists( 'post', $dpid, 'userEmail' ) && ! metadata_exists( 'post', $dpid, 'wordpressSyncStatus' ) && ! array_intersect( array_keys( (array) get_option( Config::OPCAO_CAMPOS_IGNORADOS, array() ) ), array( 'userEmail', 'wordpressSyncStatus', 'auditoriaAtual' ) ) );
+
+$lista_str = $base_d;
+$lista_str['imagensDestaque'] = array( $u1 );
+$lista_str['atualizadoEm']    = gmdate( 'Y-m-d\TH:i:s.000\Z' );
+cedu_inscricoes_req( $lista_str, $chave );
+$dj1 = json_decode( (string) get_post_meta( $dpid, 'imagem_1_publica', true ), true );
+cedu_inscricoes_t( 'imagensDestaque (lista de URLs) também funciona', (int) get_post_thumbnail_id( $dpid ) === (int) ( $dj1['attachment_id'] ?? -1 ) );
+
+// Reenvio idêntico: nada é escrito (nem a data de modificação do post muda).
+$mod_antes = get_post_field( 'post_modified_gmt', $dpid, 'raw' );
+sleep( 1 );
+$q_antes = get_num_queries();
+cedu_inscricoes_req( $lista_str, $chave );
+$q_ident = get_num_queries() - $q_antes;
+clean_post_cache( $dpid );
+cedu_inscricoes_t( 'reenvio idêntico: nenhuma alteração no post', get_post_field( 'post_modified_gmt', $dpid, 'raw' ) === $mod_antes, $q_ident . ' consultas' );
+
+// Sem nenhuma imagem liberada: capa padrão.
+$rs   = cedu_inscricoes_req( array( 'id' => $prefixo . '-SEMIMG', 'tituloCampanha' => $prefixo . ' sem imagem', 'imagemCapaUrl' => null ), $chave );
+$spid = (int) ( $rs->get_data()['post_id'] ?? 0 );
+cedu_inscricoes_t( 'sem nenhuma imagem liberada: capa = imagem padrão', Midia::eh_imagem_padrao( (int) get_post_thumbnail_id( $spid ) ) );
+
+// Imagem padrão já existente na Biblioteca do site: reaproveitada, sem download.
+$existente = (int) $wpdb->get_var( "SELECT ID FROM {$wpdb->posts} WHERE post_type='attachment' AND post_mime_type LIKE 'image/%' AND post_parent=0 ORDER BY ID ASC LIMIT 1" );
+if ( $existente ) {
+	$opt_id_antes = get_option( Config::OPCAO_IMAGEM_ID, null );
+	$url_exist    = (string) wp_get_attachment_url( $existente );
+	$filtro_url   = static fn() => $url_exist;
+	add_filter( 'cedu_inscricoes_imagem_padrao_url', $filtro_url );
+	$n_baixados = 0;
+	$conta      = static function () use ( &$n_baixados ) { $n_baixados++; };
+	add_action( 'add_attachment', $conta );
+	$pad = Midia::imagem_padrao();
+	remove_action( 'add_attachment', $conta );
+	remove_filter( 'cedu_inscricoes_imagem_padrao_url', $filtro_url );
+	cedu_inscricoes_t( 'imagem padrão já no site: usa o anexo existente, sem criar outro', $pad === $existente && 0 === $n_baixados );
+	delete_post_meta( $existente, Midia::META_IMAGEM_PADRAO );
+	null === $opt_id_antes ? delete_option( Config::OPCAO_IMAGEM_ID ) : update_option( Config::OPCAO_IMAGEM_ID, $opt_id_antes, false );
+}
+
+Repositorio::apagar( $dpid );
+Repositorio::apagar( $spid );
 
 echo "\n== Busca e duplicadas ==\n";
 $d1 = (int) ( cedu_inscricoes_req( array( 'tituloCampanha' => $prefixo . ' Dup', 'email' => 'Dup@Example.org ' ), $chave )->get_data()['post_id'] ?? 0 );
@@ -389,5 +577,6 @@ echo "Chave temporária removida.\n";
 null === $receb_orig ? delete_option( Config::OPCAO_RECEBIMENTO ) : update_option( Config::OPCAO_RECEBIMENTO, $receb_orig, false );
 null === $ignorad_orig ? delete_option( Config::OPCAO_CAMPOS_IGNORADOS ) : update_option( Config::OPCAO_CAMPOS_IGNORADOS, $ignorad_orig, false );
 echo "Recebimento e lista de campos ignorados restaurados.\n";
+remove_filter( 'cedu_inscricoes_imagem_padrao_url', $cedu_inscricoes_url_padrao );
 
 printf( "\nResultado: %d ok, %d falha(s)\n", $GLOBALS['cedu_inscricoes_t'][0], $GLOBALS['cedu_inscricoes_t'][1] );

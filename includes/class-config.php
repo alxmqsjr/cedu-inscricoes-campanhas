@@ -50,6 +50,28 @@ final class Config {
 	public const URL_REPOSITORIO = 'https://github.com/alxmqsjr/cedu-inscricoes-campanhas';
 
 	/**
+	 * Metas (padrão LIKE do SQL) em que outras telas do site guardam listas de
+	 * IDs de anexos separados por vírgula. Um anexo citado numa delas nunca é
+	 * apagado pelo plugin. Padrão: as fotos escolhidas no Portal de Resultados
+	 * (_portal_fotos_campanhas_locais, _portal_fotos_itinerancias…).
+	 */
+	public const METAS_COM_ANEXOS = array( '\_portal\_fotos\_%' );
+
+	/**
+	 * Metas que guardam listas de anexos (ver METAS_COM_ANEXOS).
+	 *
+	 * @return string[]
+	 */
+	public static function metas_com_anexos(): array {
+		/**
+		 * Filtra as metas (padrões LIKE) que guardam listas de IDs de anexos.
+		 *
+		 * @param string[] $padroes Padrões.
+		 */
+		return array_filter( (array) apply_filters( 'cedu_inscricoes_metas_com_anexos', self::METAS_COM_ANEXOS ), 'is_string' );
+	}
+
+	/**
 	 * Todas as options criadas pelo plugin (usado no uninstall).
 	 *
 	 * @return string[]

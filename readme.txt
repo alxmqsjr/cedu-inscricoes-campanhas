@@ -4,7 +4,7 @@ Tags: inscrições, formulário, rest api, gerenciador
 Requires at least: 6.6
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,18 @@ Sem chave configurada, o endpoint responde 503 a todos os envios.
 As configurações, a chave e as inscrições não são afetadas. Para desligar as verificações automáticas: `define( 'CEDU_INSCRICOES_ATUALIZAR', false );` no `wp-config.php`.
 
 == Changelog ==
+
+= 1.1.0 =
+* Formulário de 2026 em diante: o campo `wordpressPostId` vincula o envio a uma inscrição já existente (inclusive as antigas, sem identificador gravado), que é atualizada em vez de duplicada. Se o post pertencer a outro identificador, o envio é recusado (409).
+* Edição pelo campo `edicao` (ano): o termo é criado automaticamente se não existir.
+* Status sincronizado com o formulário: `premiacao.tipo` (Destaque Nacional e Prática Inspiradora marcam também Premiada; Menção Honrosa) e `sorteada`. Sem o campo no envio, o Status não é alterado.
+* Novos campos gravados: `categoria`, `categoriaSlug`, `sorteioCiclo` e `atualizadoEm`. Um envio mais antigo que o último gravado é ignorado (200, `"ignorada": true`).
+* Reenvios reaproveitam as imagens com a mesma URL (sem novo download) e a capa usa o anexo da imagem pública de mesma URL, sem cópia. As cópias antigas deixam de existir no reenvio.
+* Imagens usadas em outras partes do site (imagem de destaque de outro post, fotos do Portal de Resultados) nunca são apagadas pelo plugin.
+* Capa pela imagem de destaque do formulário (`imagensDestaque`), com prioridade sobre `imagemCapaUrl`. Sem nenhuma imagem liberada, a capa é a imagem padrão (a inscrição nunca fica sem capa).
+* A imagem padrão reaproveita o anexo que já existe na Biblioteca do site com a mesma URL, sem baixar cópia.
+* Novos campos gravados: quantidades de "Outro", elegibilidade, auditoria, justificativa da menção honrosa, imagem de destaque e o registro do consentimento de uso de imagem e voz.
+* Lista `ignorar` em `config/campos.php`: campos do formulário que não devem ser gravados (controle interno, conta de quem preencheu) deixam de aparecer como "não configurados".
 
 = 1.0.1 =
 * Correção: as URLs das imagens públicas, da capa e das evidências perdiam a codificação "%2F" (usada nos caminhos do Firebase Storage) e as imagens não eram baixadas; o site exibia um endereço quebrado. Inscrições recebidas na 1.0.0 com imagens precisam ser reenviadas pelo formulário.

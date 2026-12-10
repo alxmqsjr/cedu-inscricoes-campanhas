@@ -17,6 +17,9 @@ final class Midia {
 	/** Meta que marca o anexo único da imagem padrão (nunca é apagado pelo plugin). */
 	public const META_IMAGEM_PADRAO = '_cedu_inscricoes_imagem_padrao';
 
+	/** Meta com a URL de onde o anexo foi baixado (para reaproveitá-lo num reenvio). */
+	public const META_URL_ORIGINAL = '_cedu_inscricoes_url_original';
+
 	/** Tempo máximo de download de cada imagem, em segundos. */
 	private const TIMEOUT_DOWNLOAD = 60;
 
@@ -96,8 +99,99 @@ final class Midia {
 			$dados['post_title'] = $desc;
 		}
 		wp_update_post( wp_slash( $dados ) ); // wp_update_post() espera dados com barras.
+		update_post_meta( (int) $id, self::META_URL_ORIGINAL, wp_slash( $url ) );
 
 		return (int) $id;
+	}
+
+	/**
+	 * Imagens já baixadas para a inscrição que um reenvio pode reaproveitar,
+	 * em vez de baixar de novo:
+	 * - 'urls': URL de origem => anexo (imagens públicas e capa gravadas com a URL);
+	 * - 'capa_legada': capa baixada pelo plugin antigo, que não guardou a URL
+	 *   no anexo; vem com a meta da capa (gravada sem os "%xx") para comparação.
+	 *
+	 * @param int $post_id ID da inscrição.
+	 * @return array{urls: array<string, int>, capa_legada: array{chave?: string, id?: int}}
+	 */
+	public static function reaproveitaveis( int $post_id ): array {
+		$urls = array();
+		foreach ( Esquema::campos_imagem_publica() as $campo ) {
+			$img = json_decode( (string) get_post_meta( $post_id, $campo, true ), true );
+			$id  = is_array( $img ) ? (int) ( $img['attachment_id'] ?? 0 ) : 0;
+			$url = is_array( $img ) ? (string) ( $img['url_original'] ?? '' ) : '';
+			if ( '' !== $url && self::pertence_a( $id, $post_id ) ) {
+				$urls[ $url ] = $id;
+			}
+		}
+
+		$legada = array();
+		$capa   = (int) get_post_thumbnail_id( $post_id );
+		if ( self::pertence_a( $capa, $post_id ) && ! in_array( $capa, $urls, true ) ) {
+			$url = (string) get_post_meta( $capa, self::META_URL_ORIGINAL, true );
+			if ( '' !== $url ) {
+				$urls[ $url ] = $capa;
+			} elseif ( '' !== Esquema::campo( 'capa' ) ) {
+				$legada = array(
+					'chave' => (string) get_post_meta( $post_id, Esquema::campo( 'capa' ), true ),
+					'id'    => $capa,
+				);
+			}
+		}
+
+		return array(
+			'urls'        => $urls,
+			'capa_legada' => $legada,
+		);
+	}
+
+	/**
+	 * Diz se o anexo é usado fora da inscrição dona: como imagem de destaque
+	 * de outro post, ou numa das metas que guardam listas de anexos escolhidos
+	 * em outras telas (por exemplo, as fotos do Portal de Resultados).
+	 * Um anexo assim nunca é apagado pelo plugin.
+	 *
+	 * @param int $id   ID do anexo.
+	 * @param int $dono ID da inscrição dona (ignorada na verificação).
+	 */
+	public static function usado_fora( int $id, int $dono = 0 ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$capa = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d",
+				(string) $id,
+				$dono
+			)
+		);
+		if ( $capa > 0 ) {
+			return true;
+		}
+
+		foreach ( Config::metas_com_anexos() as $padrao ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$usos = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key LIKE %s AND post_id <> %d AND FIND_IN_SET( %s, REPLACE( meta_value, ' ', '' ) ) > 0",
+					$padrao,
+					$dono,
+					(string) $id
+				)
+			);
+			if ( $usos > 0 ) {
+				return true;
+			}
+		}
+
+		/**
+		 * Permite marcar outros usos de um anexo, para que o plugin não o apague.
+		 *
+		 * @param bool $usado Se o anexo é usado fora da inscrição.
+		 * @param int  $id    ID do anexo.
+		 * @param int  $dono  ID da inscrição dona.
+		 */
+		return (bool) apply_filters( 'cedu_inscricoes_anexo_usado_fora', false, $id, $dono );
 	}
 
 	/**
@@ -115,7 +209,12 @@ final class Midia {
 			return $id;
 		}
 
-		$id = self::baixar( $url, 0, __( 'Imagem padrão das inscrições', 'cedu-inscricoes-campanhas' ) );
+		// A imagem já está na Biblioteca deste site (URL do próprio site)? Usa o
+		// anexo existente em vez de baixar uma cópia.
+		$id = (int) attachment_url_to_postid( $url );
+		if ( ! $id || ! wp_attachment_is_image( $id ) ) {
+			$id = self::baixar( $url, 0, __( 'Imagem padrão das inscrições', 'cedu-inscricoes-campanhas' ) );
+		}
 		if ( $id ) {
 			update_post_meta( $id, self::META_IMAGEM_PADRAO, $url );
 			update_option( Config::OPCAO_IMAGEM_ID, $id, false );
@@ -185,15 +284,17 @@ final class Midia {
 	}
 
 	/**
-	 * Apaga anexos de vez (arquivos incluídos).
+	 * Apaga anexos de vez (arquivos incluídos), exceto a imagem padrão e os
+	 * usados fora da inscrição (ver usado_fora()).
 	 *
-	 * @param int[] $ids IDs dos anexos.
+	 * @param int[] $ids  IDs dos anexos.
+	 * @param int   $dono ID da inscrição dona dos anexos.
 	 * @return int Quantos foram apagados.
 	 */
-	public static function apagar( array $ids ): int {
+	public static function apagar( array $ids, int $dono = 0 ): int {
 		$apagados = 0;
-		foreach ( $ids as $id ) {
-			if ( self::eh_imagem_padrao( (int) $id ) ) {
+		foreach ( array_unique( array_map( 'intval', $ids ) ) as $id ) {
+			if ( $id <= 0 || self::eh_imagem_padrao( $id ) || self::usado_fora( $id, $dono ) ) {
 				continue;
 			}
 			if ( wp_delete_attachment( (int) $id, true ) ) {

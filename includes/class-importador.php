@@ -32,6 +32,20 @@ final class Importador {
 	private const MAX_IGNORADOS = 50;
 
 	/**
+	 * Metas gravadas no envio em curso (as demais do esquema são apagadas).
+	 *
+	 * @var array<string, true>
+	 */
+	private static array $gravadas = array();
+
+	/**
+	 * Se o envio em curso alterou algo na inscrição.
+	 *
+	 * @var bool
+	 */
+	private static bool $mudou = false;
+
+	/**
 	 * Cria ou atualiza a inscrição descrita por $dados.
 	 *
 	 * @param array<string, mixed> $dados JSON decodificado.
@@ -51,10 +65,13 @@ final class Importador {
 		}
 
 		$id_externo = self::texto( $dados[ Esquema::papel( 'id' )['campo'] ?? '' ] ?? '' );
+		$post_wp    = self::post_wp( $dados );
 
-		$trava = '';
-		if ( '' !== $id_externo ) {
-			$trava = self::travar( $id_externo );
+		// Trava pelo identificador ou, na falta dele, pelo post indicado.
+		$chave_trava = '' !== $id_externo ? $id_externo : ( $post_wp ? 'post-' . $post_wp : '' );
+		$trava       = '';
+		if ( '' !== $chave_trava ) {
+			$trava = self::travar( $chave_trava );
 			if ( '' === $trava ) {
 				return new WP_Error( 'em_processamento', __( 'Esta inscrição já está sendo processada. Tente novamente em instantes.', 'cedu-inscricoes-campanhas' ), array( 'status' => 409 ) );
 			}
@@ -138,9 +155,23 @@ final class Importador {
 	 * @return array{criada: bool, post_id: int}|WP_Error
 	 */
 	private static function gravar( array $dados, string $titulo, string $id_externo ) {
-		$post_id = Repositorio::buscar_por_id_externo( $id_externo );
-		$criada  = 0 === $post_id;
-		$antigos = array();
+		$post_id = self::localizar( $dados, $id_externo );
+		if ( is_wp_error( $post_id ) ) {
+			return $post_id;
+		}
+
+		// Envio mais antigo que o último gravado: não desfaz a atualização.
+		if ( $post_id && self::envio_antigo( $post_id, $dados ) ) {
+			return array(
+				'criada'   => false,
+				'post_id'  => (int) $post_id,
+				'ignorada' => true,
+			);
+		}
+
+		$criada       = 0 === $post_id;
+		$antigos      = array();
+		$reaproveitar = array();
 
 		if ( $criada ) {
 			// wp_insert_post()/wp_update_post() esperam dados com barras (wp_slash).
@@ -161,6 +192,48 @@ final class Importador {
 				return new WP_Error( 'erro_post', __( 'Não foi possível gravar a inscrição.', 'cedu-inscricoes-campanhas' ), array( 'status' => 500 ) );
 			}
 		} else {
+			// Imagens já baixadas que podem ser reaproveitadas (mesma URL de
+			// origem): não são baixadas de novo nem trocadas. Lidas antes de
+			// gravar, pois as metas guardam essas URLs.
+			$antigos      = Midia::anexos_do_importador( $post_id );
+			$reaproveitar = Midia::reaproveitaveis( $post_id );
+		}
+
+		// Só o que muda é gravado: um reenvio idêntico não escreve nada.
+		self::$gravadas = array();
+		self::$mudou    = false;
+
+		if ( '' !== $id_externo && '' !== Esquema::meta_id() ) {
+			self::meta( $post_id, Esquema::meta_id(), $id_externo );
+		}
+
+		$usados = array();
+		self::gravar_metas( $post_id, $dados );
+		self::gravar_imagens_publicas( $post_id, $dados, $titulo, $reaproveitar, $usados );
+		self::definir_capa( $post_id, $dados, $titulo, $reaproveitar, $usados );
+		self::atribuir_edicao( $post_id, $dados );
+		self::sincronizar_status( $post_id, $dados );
+
+		// Metas do esquema que não vieram neste envio: apagadas (campo que
+		// deixou de vir some, como antes).
+		foreach ( array_diff( Esquema::todas_as_metas(), array_keys( self::$gravadas ) ) as $chave ) {
+			if ( delete_post_meta( $post_id, $chave ) ) {
+				self::$mudou = true;
+			}
+		}
+
+		// Só no fim, e só o que deixou de ser usado (e não é usado em outro lugar).
+		$apagar = array_diff( $antigos, $usados );
+		if ( in_array( (int) get_post_thumbnail_id( $post_id ), $apagar, true ) ) {
+			delete_post_thumbnail( $post_id ); // Sem capa nova possível: não aponta para um anexo apagado.
+		}
+		if ( Midia::apagar( $apagar, $post_id ) ) {
+			self::$mudou = true;
+		}
+
+		// Atualiza o post (título, data de modificação e ganchos como a limpeza
+		// do cache da página) só quando algo mudou.
+		if ( ! $criada && ( self::$mudou || get_post_field( 'post_title', $post_id, 'raw' ) !== $titulo ) ) {
 			wp_update_post(
 				wp_slash(
 					array(
@@ -169,26 +242,7 @@ final class Importador {
 					)
 				)
 			);
-
-			// A mídia antiga só é apagada no fim, depois que a nova estiver gravada.
-			$antigos = Midia::anexos_do_importador( $post_id );
-
-			foreach ( Esquema::todas_as_metas() as $chave ) {
-				delete_post_meta( $post_id, $chave );
-			}
-			delete_post_thumbnail( $post_id );
 		}
-
-		if ( '' !== $id_externo && '' !== Esquema::meta_id() ) {
-			self::meta( $post_id, Esquema::meta_id(), $id_externo );
-		}
-
-		self::gravar_metas( $post_id, $dados );
-		self::gravar_imagens_publicas( $post_id, $dados, $titulo );
-		self::definir_capa( $post_id, $dados, $titulo );
-		self::atribuir_edicao( $post_id );
-
-		Midia::apagar( $antigos );
 
 		return array(
 			'criada'  => $criada,
@@ -266,18 +320,22 @@ final class Importador {
 		}
 	}
 
+
 	/**
-	 * Baixa as imagens públicas e grava a meta de cada uma.
+	 * Baixa as imagens públicas (ou reaproveita as já baixadas, quando a URL
+	 * de origem é a mesma) e grava a meta de cada uma.
 	 *
 	 * Formato da meta (contrato com o tema):
 	 * {"attachment_id":123,"url":"…","url_original":"…","caption":"…","source":"…","sourceIndex":0,"local":true}
 	 * Se o download falha: attachment_id 0, url = url_original e local false.
 	 *
-	 * @param int                  $post_id ID da inscrição.
-	 * @param array<string, mixed> $dados   JSON decodificado.
-	 * @param string               $titulo  Título da campanha.
+	 * @param int                  $post_id      ID da inscrição.
+	 * @param array<string, mixed> $dados        JSON decodificado.
+	 * @param string               $titulo       Título da campanha.
+	 * @param array<string, mixed> $reaproveitar Imagens reaproveitáveis (Midia::reaproveitaveis()); recebe as novas.
+	 * @param int[]                $usados       Recebe os anexos usados por este envio.
 	 */
-	private static function gravar_imagens_publicas( int $post_id, array $dados, string $titulo ): void {
+	private static function gravar_imagens_publicas( int $post_id, array $dados, string $titulo, array &$reaproveitar, array &$usados ): void {
 		for ( $n = 1; $n <= Esquema::total_imagens_publicas(); $n++ ) {
 			$campo = Esquema::meta_imagem_publica( $n );
 			$img   = $dados[ $campo ] ?? null;
@@ -295,18 +353,25 @@ final class Importador {
 			$origem  = Esquema::nome( self::texto( $img['source'] ?? '' ) );
 			$indice  = isset( $img['sourceIndex'] ) && is_numeric( $img['sourceIndex'] ) ? (int) $img['sourceIndex'] : null;
 
-			// Título da mídia (só no admin; a legenda pública continua sendo $legenda):
-			// 1) legenda da própria imagem; 2) legenda da evidência de origem;
-			// 3) "{título} – Imagem N", para nunca ficar com o nome do arquivo.
-			$titulo_midia = $legenda;
-			if ( '' === $titulo_midia && '' !== $origem && null !== $indice && is_array( $dados[ $origem ][ $indice ] ?? null ) ) {
-				$titulo_midia = self::texto( $dados[ $origem ][ $indice ]['caption'] ?? '' );
-			}
-			if ( '' === $titulo_midia ) {
-				$titulo_midia = trim( $titulo . ' – Imagem ' . $n );
+			$anexo = self::anexo_existente( $reaproveitar['urls'][ $url ] ?? 0 );
+			if ( ! $anexo ) {
+				// Título da mídia (só no admin; a legenda pública continua sendo $legenda):
+				// 1) legenda da própria imagem; 2) legenda da evidência de origem;
+				// 3) "{título} – Imagem N", para nunca ficar com o nome do arquivo.
+				$titulo_midia = $legenda;
+				if ( '' === $titulo_midia && '' !== $origem && null !== $indice && is_array( $dados[ $origem ][ $indice ] ?? null ) ) {
+					$titulo_midia = self::texto( $dados[ $origem ][ $indice ]['caption'] ?? '' );
+				}
+				if ( '' === $titulo_midia ) {
+					$titulo_midia = trim( $titulo . ' – Imagem ' . $n );
+				}
+				$anexo = Midia::baixar( $url, $post_id, $titulo_midia );
 			}
 
-			$anexo = Midia::baixar( $url, $post_id, $titulo_midia );
+			if ( $anexo ) {
+				$reaproveitar['urls'][ $url ] = $anexo; // A mesma URL em outro campo (ou na capa) usa este anexo.
+				$usados[]                     = $anexo;
+			}
 
 			self::meta(
 				$post_id,
@@ -331,27 +396,50 @@ final class Importador {
 	 *
 	 * - Se a inscrição oculta as imagens (papel "protecao"): sempre a imagem
 	 *   padrão compartilhada, sem usar as imagens do participante.
-	 * - Senão: a URL de capa; se faltar ou falhar, a primeira imagem pública.
+	 * - Senão, pela URL da imagem de destaque (papel "capa_destaque") ou, sem
+	 *   ela, pela URL de capa, nesta ordem: a imagem pública com a mesma URL
+	 *   (sem baixar uma cópia); a capa já baixada antes com a mesma URL; um
+	 *   download novo. Sem URL, ou se tudo falhar, a primeira imagem pública.
+	 * - Sem nenhuma imagem liberada: a imagem padrão compartilhada.
 	 *
-	 * @param int                  $post_id ID da inscrição.
-	 * @param array<string, mixed> $dados   JSON decodificado.
-	 * @param string               $titulo  Título da campanha.
+	 * @param int                  $post_id      ID da inscrição.
+	 * @param array<string, mixed> $dados        JSON decodificado.
+	 * @param string               $titulo       Título da campanha.
+	 * @param array<string, mixed> $reaproveitar Imagens reaproveitáveis.
+	 * @param int[]                $usados       Recebe o anexo usado.
 	 */
-	private static function definir_capa( int $post_id, array $dados, string $titulo ): void {
+	private static function definir_capa( int $post_id, array $dados, string $titulo, array &$reaproveitar, array &$usados ): void {
 		$protecao = Esquema::papel( 'protecao' );
 		if ( '' !== ( $protecao['oculta'] ?? '' ) && self::texto( $dados[ $protecao['campo'] ?? '' ] ?? '' ) === $protecao['oculta'] ) {
 			$padrao = Midia::imagem_padrao();
 			if ( $padrao ) {
-				set_post_thumbnail( $post_id, $padrao );
+				self::capa( $post_id, $padrao );
 			}
 			return;
 		}
 
-		$capa_url = self::url( $dados[ Esquema::campo( 'capa' ) ] ?? '' );
+		$capa_url = self::url_destaque( $dados );
+		if ( '' === $capa_url ) {
+			$capa_url = self::url( $dados[ Esquema::campo( 'capa' ) ] ?? '' );
+		}
 		if ( '' !== $capa_url ) {
-			$capa = Midia::baixar( $capa_url, $post_id, $titulo );
+			$capa = self::anexo_existente( $reaproveitar['urls'][ $capa_url ] ?? 0 );
+
+			// Capa gravada pelo plugin antigo: a meta guardou a URL sem os "%xx"
+			// (sanitize_textarea_field); compara do mesmo jeito.
+			$legada = $reaproveitar['capa_legada'] ?? array();
+			if ( ! $capa && ! empty( $legada['chave'] ) && sanitize_textarea_field( $capa_url ) === $legada['chave'] ) {
+				$capa = self::anexo_existente( (int) $legada['id'] );
+			}
+
+			if ( ! $capa ) {
+				$capa = Midia::baixar( $capa_url, $post_id, $titulo );
+			}
+
 			if ( $capa ) {
-				set_post_thumbnail( $post_id, $capa );
+				$reaproveitar['urls'][ $capa_url ] = $capa;
+				$usados[]                          = $capa;
+				self::capa( $post_id, $capa );
 				return;
 			}
 		}
@@ -359,21 +447,78 @@ final class Importador {
 		foreach ( Esquema::campos_imagem_publica() as $campo ) {
 			$img = json_decode( (string) get_post_meta( $post_id, $campo, true ), true );
 			if ( is_array( $img ) && ! empty( $img['local'] ) && ! empty( $img['attachment_id'] ) ) {
-				set_post_thumbnail( $post_id, (int) $img['attachment_id'] );
+				self::capa( $post_id, (int) $img['attachment_id'] );
 				return;
 			}
+		}
+
+		// Nenhuma imagem liberada: a imagem padrão (a inscrição não fica sem capa).
+		$padrao = Midia::imagem_padrao();
+		if ( $padrao ) {
+			self::capa( $post_id, $padrao );
 		}
 	}
 
 	/**
-	 * Atribui a edição configurada, se a inscrição ainda não tiver nenhuma.
-	 * Não cria termos: se o termo não existir, nada é feito.
+	 * URL da primeira imagem de destaque (papel "capa_destaque"), aceitando
+	 * uma URL, um objeto com "url" ou uma lista de URLs/objetos. '' se não houver.
 	 *
-	 * @param int $post_id ID da inscrição.
+	 * @param array<string, mixed> $dados JSON decodificado.
 	 */
-	private static function atribuir_edicao( int $post_id ): void {
+	private static function url_destaque( array $dados ): string {
+		$campo = Esquema::campo( 'capa_destaque' );
+		$valor = '' !== $campo ? ( $dados[ $campo ] ?? null ) : null;
+		if ( is_array( $valor ) && ! isset( $valor['url'] ) ) {
+			$valor = reset( $valor );
+		}
+		if ( is_array( $valor ) ) {
+			$valor = $valor['url'] ?? ( $valor['src'] ?? '' );
+		}
+		return self::url( $valor );
+	}
+
+	/**
+	 * ID do anexo se ele ainda existir como imagem; 0 caso contrário.
+	 *
+	 * @param int $id ID do anexo.
+	 */
+	private static function anexo_existente( int $id ): int {
+		return $id > 0 && 'attachment' === get_post_type( $id ) && wp_attachment_is_image( $id ) ? $id : 0;
+	}
+
+	/**
+	 * Atribui a edição. Com o campo de edição no envio (ano de quatro
+	 * dígitos), a inscrição passa a ter exatamente essa edição, e o termo é
+	 * criado se ainda não existir. Sem o campo, vale a edição das
+	 * Configurações, e só se a inscrição ainda não tiver nenhuma.
+	 *
+	 * @param int                  $post_id ID da inscrição.
+	 * @param array<string, mixed> $dados   JSON decodificado.
+	 */
+	private static function atribuir_edicao( int $post_id, array $dados ): void {
+		if ( ! taxonomy_exists( Esquema::TAX_EDICAO ) ) {
+			return;
+		}
+
+		$campo = Esquema::campo( 'edicao' );
+		$ano   = '' !== $campo && is_scalar( $dados[ $campo ] ?? null ) ? trim( (string) $dados[ $campo ] ) : '';
+		if ( preg_match( '/^(19|20|21)\d{2}$/', $ano ) ) {
+			$termo = get_term_by( 'slug', $ano, Esquema::TAX_EDICAO );
+			if ( ! $termo ) {
+				$novo  = wp_insert_term( $ano, Esquema::TAX_EDICAO, array( 'slug' => $ano ) );
+				$termo = is_wp_error( $novo ) ? false : get_term( (int) $novo['term_id'], Esquema::TAX_EDICAO );
+			}
+			if ( $termo instanceof \WP_Term ) {
+				if ( array( (int) $termo->term_id ) !== array_map( 'intval', (array) wp_get_object_terms( $post_id, Esquema::TAX_EDICAO, array( 'fields' => 'ids' ) ) ) ) {
+					wp_set_object_terms( $post_id, array( (int) $termo->term_id ), Esquema::TAX_EDICAO );
+					self::$mudou = true;
+				}
+				return;
+			}
+		}
+
 		$slug = Config::edicao();
-		if ( '' === $slug || ! taxonomy_exists( Esquema::TAX_EDICAO ) ) {
+		if ( '' === $slug ) {
 			return;
 		}
 
@@ -385,7 +530,153 @@ final class Importador {
 		$termo = get_term_by( 'slug', $slug, Esquema::TAX_EDICAO );
 		if ( $termo ) {
 			wp_set_object_terms( $post_id, array( (int) $termo->term_id ), Esquema::TAX_EDICAO );
+			self::$mudou = true;
 		}
+	}
+
+	/**
+	 * Sincroniza o Status com o formulário (premiação e sorteio).
+	 *
+	 * Cada parte só é aplicada quando o campo correspondente vem no envio;
+	 * sem ele, os termos dessa parte não são tocados. Termos de Status fora
+	 * dessas duas partes nunca são alterados. Termos que não existem no site
+	 * são ignorados (não são criados).
+	 *
+	 * @param int                  $post_id ID da inscrição.
+	 * @param array<string, mixed> $dados   JSON decodificado.
+	 */
+	private static function sincronizar_status( int $post_id, array $dados ): void {
+		if ( ! taxonomy_exists( Esquema::TAX_STATUS ) ) {
+			return;
+		}
+
+		$atuais = wp_get_object_terms( $post_id, Esquema::TAX_STATUS, array( 'fields' => 'slugs' ) );
+		if ( is_wp_error( $atuais ) ) {
+			return;
+		}
+		$novos = $atuais;
+
+		// Premiação.
+		$premiacao = Esquema::papel( 'premiacao' );
+		$campo     = $premiacao['campo'] ?? '';
+		if ( '' !== $campo && array_key_exists( $campo, $dados ) ) {
+			$valor = $dados[ $campo ];
+			$tipo  = is_array( $valor ) ? ( $valor[ $premiacao['subcampo'] ?? '' ] ?? null ) : null;
+			$mapa  = $premiacao['termos'] ?? array();
+
+			// Só aplica valores conhecidos: null (nenhuma premiação) ou um tipo do mapa.
+			if ( null === $tipo || ( is_scalar( $tipo ) && isset( $mapa[ (string) $tipo ] ) ) ) {
+				$novos = array_diff( $novos, Esquema::termos_de_premiacao() );
+				if ( null !== $tipo ) {
+					$novos = array_merge( $novos, $mapa[ (string) $tipo ] );
+				}
+			}
+		}
+
+		// Sorteio.
+		$sorteio = Esquema::papel( 'sorteio' );
+		$campo   = $sorteio['campo'] ?? '';
+		$termo   = $sorteio['termo'] ?? '';
+		if ( '' !== $campo && '' !== $termo && array_key_exists( $campo, $dados ) ) {
+			$valor = filter_var( $dados[ $campo ], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
+			if ( null === $dados[ $campo ] ) {
+				$valor = false;
+			}
+			if ( true === $valor ) {
+				$novos[] = $termo;
+			} elseif ( false === $valor ) {
+				$novos = array_diff( $novos, array( $termo ) );
+			}
+		}
+
+		$novos = array_values( array_unique( $novos ) );
+		sort( $novos );
+		$comparar = $atuais;
+		sort( $comparar );
+		if ( $novos === $comparar ) {
+			return;
+		}
+
+		$ids = array();
+		foreach ( $novos as $slug ) {
+			$t = get_term_by( 'slug', $slug, Esquema::TAX_STATUS );
+			if ( $t ) {
+				$ids[] = (int) $t->term_id;
+			}
+		}
+		wp_set_object_terms( $post_id, $ids, Esquema::TAX_STATUS );
+		self::$mudou = true;
+	}
+
+	/**
+	 * Localiza a inscrição a atualizar: primeiro pelo identificador do envio;
+	 * se não houver, pelo número do post informado pelo formulário, desde que
+	 * seja uma inscrição sem outro identificador gravado.
+	 *
+	 * @param array<string, mixed> $dados      JSON decodificado.
+	 * @param string               $id_externo Identificador do envio.
+	 * @return int|WP_Error ID do post (0 = criar uma nova) ou erro de conflito.
+	 */
+	private static function localizar( array $dados, string $id_externo ) {
+		$post_id = Repositorio::buscar_por_id_externo( $id_externo );
+		if ( $post_id ) {
+			return $post_id;
+		}
+
+		$post_wp = self::post_wp( $dados );
+		if ( ! $post_wp ) {
+			return 0;
+		}
+
+		$gravado = '' !== Esquema::meta_id() ? (string) get_post_meta( $post_wp, Esquema::meta_id(), true ) : '';
+		if ( '' !== $gravado && $gravado !== $id_externo ) {
+			return new WP_Error(
+				'conflito_post_wp',
+				__( 'O post informado em wordpressPostId pertence a outra inscrição do formulário. Nada foi alterado.', 'cedu-inscricoes-campanhas' ),
+				array( 'status' => 409 )
+			);
+		}
+
+		return $post_wp;
+	}
+
+	/**
+	 * Número do post informado pelo formulário, se for uma inscrição existente
+	 * (fora da lixeira); 0 caso contrário.
+	 *
+	 * @param array<string, mixed> $dados JSON decodificado.
+	 */
+	private static function post_wp( array $dados ): int {
+		$campo = Esquema::campo( 'post_wp' );
+		$valor = '' !== $campo ? ( $dados[ $campo ] ?? null ) : null;
+		$id    = is_numeric( $valor ) ? (int) $valor : 0;
+		if ( $id <= 0 || get_post_type( $id ) !== Esquema::POST_TYPE ) {
+			return 0;
+		}
+		return in_array( get_post_status( $id ), array( 'trash', 'auto-draft' ), true ) ? 0 : $id;
+	}
+
+	/**
+	 * Diz se o envio é mais antigo que o último já gravado na inscrição
+	 * (campo de data de atualização). Sem data válida em um dos lados, não é.
+	 *
+	 * @param int                  $post_id ID da inscrição.
+	 * @param array<string, mixed> $dados   JSON decodificado.
+	 */
+	private static function envio_antigo( int $post_id, array $dados ): bool {
+		$campo = Esquema::campo( 'atualizado_em' );
+		if ( '' === $campo || ! is_scalar( $dados[ $campo ] ?? null ) ) {
+			return false;
+		}
+		$novo   = strtotime( (string) $dados[ $campo ] );
+		$antigo = strtotime( (string) get_post_meta( $post_id, $campo, true ) );
+
+		// Uma data gravada no futuro (erro de fuso ou de relógio) não pode
+		// bloquear as próximas atualizações: nesse caso, não compara.
+		if ( $antigo && $antigo > time() + DAY_IN_SECONDS ) {
+			return false;
+		}
+		return $novo && $antigo && $novo < $antigo;
 	}
 
 	/**
@@ -456,7 +747,25 @@ final class Importador {
 	 * @param string|int $valor   Valor.
 	 */
 	private static function meta( int $post_id, string $chave, $valor ): void {
-		update_post_meta( $post_id, $chave, wp_slash( $valor ) );
+		// Como texto: o banco guarda texto, e o WordPress compara o valor novo com
+		// o gravado de forma estrita (87 !== "87" contaria como mudança).
+		$valor                    = is_string( $valor ) ? $valor : (string) $valor;
+		self::$gravadas[ $chave ] = true;
+		if ( update_post_meta( $post_id, $chave, wp_slash( $valor ) ) ) {
+			self::$mudou = true;
+		}
+	}
+
+	/**
+	 * Define a imagem de destaque, registrando se mudou.
+	 *
+	 * @param int $post_id ID da inscrição.
+	 * @param int $anexo   ID do anexo.
+	 */
+	private static function capa( int $post_id, int $anexo ): void {
+		if ( (int) get_post_thumbnail_id( $post_id ) !== $anexo && set_post_thumbnail( $post_id, $anexo ) ) {
+			self::$mudou = true;
+		}
 	}
 
 	/**

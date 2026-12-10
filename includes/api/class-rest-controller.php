@@ -100,12 +100,19 @@ final class Rest_Controller extends WP_REST_Controller {
 			return $resultado;
 		}
 
+		if ( ! empty( $resultado['ignorada'] ) ) {
+			$mensagem = __( 'Envio mais antigo que o último já registrado para esta inscrição: nada foi alterado.', 'cedu-inscricoes-campanhas' );
+		} elseif ( $resultado['criada'] ) {
+			$mensagem = __( 'Inscrição criada com sucesso.', 'cedu-inscricoes-campanhas' );
+		} else {
+			$mensagem = __( 'Inscrição atualizada com sucesso.', 'cedu-inscricoes-campanhas' );
+		}
+
 		return new WP_REST_Response(
 			array(
-				'message' => $resultado['criada']
-					? __( 'Inscrição criada com sucesso.', 'cedu-inscricoes-campanhas' )
-					: __( 'Inscrição atualizada com sucesso.', 'cedu-inscricoes-campanhas' ),
-				'post_id' => $resultado['post_id'],
+				'message'  => $mensagem,
+				'post_id'  => $resultado['post_id'],
+				'ignorada' => ! empty( $resultado['ignorada'] ),
 			),
 			$resultado['criada'] ? 201 : 200
 		);
@@ -126,15 +133,21 @@ final class Rest_Controller extends WP_REST_Controller {
 			'title'      => 'inscricao',
 			'type'       => 'object',
 			'properties' => array(
-				'message' => array(
+				'message'  => array(
 					'description' => __( 'Mensagem do resultado.', 'cedu-inscricoes-campanhas' ),
 					'type'        => 'string',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),
-				'post_id' => array(
+				'post_id'  => array(
 					'description' => __( 'ID da inscrição criada ou atualizada.', 'cedu-inscricoes-campanhas' ),
 					'type'        => 'integer',
+					'context'     => array( 'view' ),
+					'readonly'    => true,
+				),
+				'ignorada' => array(
+					'description' => __( 'Verdadeiro quando o envio era mais antigo que o último registrado e nada foi alterado.', 'cedu-inscricoes-campanhas' ),
+					'type'        => 'boolean',
 					'context'     => array( 'view' ),
 					'readonly'    => true,
 				),

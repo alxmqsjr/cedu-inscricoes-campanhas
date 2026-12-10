@@ -76,30 +76,45 @@ final class Esquema {
 		$id        = is_array( $papeis['id'] ?? null ) ? $papeis['id'] : array();
 		$protecao  = is_array( $papeis['protecao'] ?? null ) ? $papeis['protecao'] : array();
 		$enviado   = is_array( $papeis['enviado_em'] ?? null ) ? $papeis['enviado_em'] : array();
+		$premiacao = is_array( $papeis['premiacao'] ?? null ) ? $papeis['premiacao'] : array();
+		$sorteio   = is_array( $papeis['sorteio'] ?? null ) ? $papeis['sorteio'] : array();
 		$imagens   = is_array( $c['imagens_publicas'] ?? null ) ? $c['imagens_publicas'] : array();
 		$resultado = array(
 			'papeis'           => array(
-				'id'          => array(
+				'id'            => array(
 					'campo' => self::nome( $id['campo'] ?? '' ),
 					'meta'  => self::nome( $id['meta'] ?? '' ),
 				),
-				'titulo'      => self::nome( $papeis['titulo'] ?? '' ),
-				'capa'        => self::nome( $papeis['capa'] ?? '' ),
-				'protecao'    => array(
+				'titulo'        => self::nome( $papeis['titulo'] ?? '' ),
+				'capa'          => self::nome( $papeis['capa'] ?? '' ),
+				'protecao'      => array(
 					'campo'  => self::nome( $protecao['campo'] ?? '' ),
 					'oculta' => is_scalar( $protecao['oculta'] ?? null ) ? (string) $protecao['oculta'] : '',
 				),
-				'enviado_em'  => array(
+				'enviado_em'    => array(
 					'campo'    => self::nome( $enviado['campo'] ?? '' ),
 					'subcampo' => self::nome( $enviado['subcampo'] ?? '' ),
 					'meta'     => self::nome( $enviado['meta'] ?? '' ),
 				),
-				'nome'        => self::nome( $papeis['nome'] ?? '' ),
-				'email'       => self::nome( $papeis['email'] ?? '' ),
-				'instituicao' => self::nome( $papeis['instituicao'] ?? '' ),
-				'municipio'   => self::nome( $papeis['municipio'] ?? '' ),
-				'estado'      => self::nome( $papeis['estado'] ?? '' ),
-				'pontuacao'   => self::nome( $papeis['pontuacao'] ?? '' ),
+				'nome'          => self::nome( $papeis['nome'] ?? '' ),
+				'email'         => self::nome( $papeis['email'] ?? '' ),
+				'instituicao'   => self::nome( $papeis['instituicao'] ?? '' ),
+				'municipio'     => self::nome( $papeis['municipio'] ?? '' ),
+				'estado'        => self::nome( $papeis['estado'] ?? '' ),
+				'pontuacao'     => self::nome( $papeis['pontuacao'] ?? '' ),
+				'capa_destaque' => self::nome( $papeis['capa_destaque'] ?? '' ),
+				'post_wp'       => self::nome( $papeis['post_wp'] ?? '' ),
+				'edicao'        => self::nome( $papeis['edicao'] ?? '' ),
+				'atualizado_em' => self::nome( $papeis['atualizado_em'] ?? '' ),
+				'premiacao'     => array(
+					'campo'    => self::nome( $premiacao['campo'] ?? '' ),
+					'subcampo' => self::nome( $premiacao['subcampo'] ?? '' ),
+					'termos'   => self::mapa_termos( $premiacao['termos'] ?? array() ),
+				),
+				'sorteio'       => array(
+					'campo' => self::nome( $sorteio['campo'] ?? '' ),
+					'termo' => sanitize_title( is_scalar( $sorteio['termo'] ?? null ) ? (string) $sorteio['termo'] : '' ),
+				),
 			),
 			'imagens_publicas' => array(
 				'prefixo'    => self::nome( $imagens['prefixo'] ?? '' ),
@@ -107,6 +122,7 @@ final class Esquema {
 				'quantidade' => max( 0, min( 20, (int) ( $imagens['quantidade'] ?? 0 ) ) ),
 			),
 			'apelidos'         => array(),
+			'ignorar'          => array_values( array_unique( array_filter( array_map( array( self::class, 'nome' ), is_array( $c['ignorar'] ?? null ) ? $c['ignorar'] : array() ) ) ) ),
 		);
 
 		foreach ( self::TIPOS as $tipo ) {
@@ -124,6 +140,37 @@ final class Esquema {
 		}
 
 		return $resultado;
+	}
+
+	/**
+	 * Valida o mapa "valor do formulário => slugs de termos".
+	 *
+	 * @param mixed $mapa Mapa bruto.
+	 * @return array<string, string[]>
+	 */
+	private static function mapa_termos( $mapa ): array {
+		$resultado = array();
+		foreach ( is_array( $mapa ) ? $mapa : array() as $valor => $termos ) {
+			$valor  = trim( (string) $valor );
+			$termos = array_values( array_unique( array_filter( array_map( 'sanitize_title', array_filter( (array) $termos, 'is_scalar' ) ) ) ) );
+			if ( '' !== $valor && $termos ) {
+				$resultado[ $valor ] = $termos;
+			}
+		}
+		return $resultado;
+	}
+
+	/**
+	 * Slugs de Status que o formulário controla pela premiação (todos os do mapa).
+	 *
+	 * @return string[]
+	 */
+	public static function termos_de_premiacao(): array {
+		$todos = array();
+		foreach ( self::papel( 'premiacao' )['termos'] ?? array() as $termos ) {
+			$todos = array_merge( $todos, $termos );
+		}
+		return array_values( array_unique( $todos ) );
 	}
 
 	/**
@@ -249,11 +296,26 @@ final class Esquema {
 			self::campo( 'capa' ),
 			self::papel( 'protecao' )['campo'] ?? '',
 			self::papel( 'enviado_em' )['campo'] ?? '',
+			self::campo( 'capa_destaque' ),
+			self::campo( 'post_wp' ),
+			self::campo( 'edicao' ),
+			self::campo( 'atualizado_em' ),
+			self::papel( 'premiacao' )['campo'] ?? '',
+			self::papel( 'sorteio' )['campo'] ?? '',
 		);
 		foreach ( self::TIPOS as $tipo ) {
 			$campos = array_merge( $campos, self::campos( $tipo ) );
 		}
-		$campos = array_merge( $campos, self::campos_imagem_publica(), array_keys( self::apelidos() ) );
+		$campos = array_merge( $campos, self::campos_imagem_publica(), array_keys( self::apelidos() ), self::ignorados() );
 		return array_values( array_unique( array_filter( $campos ) ) );
+	}
+
+	/**
+	 * Campos que o formulário envia e que, de propósito, não são gravados.
+	 *
+	 * @return string[]
+	 */
+	public static function ignorados(): array {
+		return self::config()['ignorar'] ?? array();
 	}
 }

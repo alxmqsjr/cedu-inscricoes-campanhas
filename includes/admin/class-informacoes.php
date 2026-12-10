@@ -84,8 +84,26 @@ final class Informacoes {
 		if ( '' !== ( $id['campo'] ?? '' ) ) {
 			$linhas[] = array( $id['campo'], __( 'texto', 'cedu-inscricoes-campanhas' ), $id['meta'], __( 'Identificador único do envio. Um reenvio com o mesmo valor atualiza a inscrição.', 'cedu-inscricoes-campanhas' ) );
 		}
+		if ( '' !== Esquema::campo( 'post_wp' ) ) {
+			$linhas[] = array( Esquema::campo( 'post_wp' ), __( 'número', 'cedu-inscricoes-campanhas' ), __( '(não gravado)', 'cedu-inscricoes-campanhas' ), __( 'Número do post já criado no WordPress. Usado quando o identificador ainda não está gravado (inscrições antigas): o post é atualizado em vez de criar outro.', 'cedu-inscricoes-campanhas' ) );
+		}
 		if ( '' !== Esquema::campo( 'titulo' ) ) {
 			$linhas[] = array( Esquema::campo( 'titulo' ), __( 'texto', 'cedu-inscricoes-campanhas' ), __( '(título do post)', 'cedu-inscricoes-campanhas' ), __( 'Vira o título da inscrição.', 'cedu-inscricoes-campanhas' ) );
+		}
+		if ( '' !== Esquema::campo( 'edicao' ) ) {
+			$linhas[] = array( Esquema::campo( 'edicao' ), __( 'número (ano)', 'cedu-inscricoes-campanhas' ), __( '(taxonomia Edição)', 'cedu-inscricoes-campanhas' ), __( 'Define a edição; o termo é criado se não existir.', 'cedu-inscricoes-campanhas' ) );
+		}
+		$prem = Esquema::papel( 'premiacao' );
+		if ( '' !== ( $prem['campo'] ?? '' ) ) {
+			$linhas[] = array( $prem['campo'] . '.' . $prem['subcampo'], __( 'objeto', 'cedu-inscricoes-campanhas' ), __( '(taxonomia Status)', 'cedu-inscricoes-campanhas' ), __( 'Premiação: define os termos de premiação do Status (ver a seção Status).', 'cedu-inscricoes-campanhas' ) );
+		}
+		$sort = Esquema::papel( 'sorteio' );
+		if ( '' !== ( $sort['campo'] ?? '' ) ) {
+			/* translators: %s: termo. */
+			$linhas[] = array( $sort['campo'], __( 'verdadeiro/falso', 'cedu-inscricoes-campanhas' ), __( '(taxonomia Status)', 'cedu-inscricoes-campanhas' ), sprintf( __( 'Marca ou retira o termo "%s".', 'cedu-inscricoes-campanhas' ), $sort['termo'] ) );
+		}
+		if ( '' !== Esquema::campo( 'atualizado_em' ) ) {
+			$linhas[] = array( Esquema::campo( 'atualizado_em' ), __( 'data ISO 8601', 'cedu-inscricoes-campanhas' ), Esquema::campo( 'atualizado_em' ), __( 'Também protege contra envios fora de ordem: um envio mais antigo que o gravado é ignorado.', 'cedu-inscricoes-campanhas' ) );
 		}
 		if ( '' !== ( $envio['campo'] ?? '' ) ) {
 			$campo    = $envio['campo'] . ( '' !== $envio['subcampo'] ? '.' . $envio['subcampo'] : '' );
@@ -102,8 +120,10 @@ final class Informacoes {
 		foreach ( $tipos as $tipo => $rotulo ) {
 			foreach ( Esquema::campos( $tipo ) as $campo ) {
 				$obs = '';
-				if ( Esquema::campo( 'capa' ) === $campo ) {
-					$obs = __( 'URL da capa: a imagem é baixada e vira a imagem de destaque.', 'cedu-inscricoes-campanhas' );
+				if ( Esquema::campo( 'capa_destaque' ) === $campo ) {
+					$obs = __( 'Imagem de destaque: a primeira vira a capa (e a hero da página da inscrição), com prioridade sobre a URL de capa. Lista de URLs ou de {url}.', 'cedu-inscricoes-campanhas' );
+				} elseif ( Esquema::campo( 'capa' ) === $campo ) {
+					$obs = __( 'URL da capa, usada quando não há imagem de destaque. Sem nenhuma imagem liberada, a capa é a imagem padrão.', 'cedu-inscricoes-campanhas' );
 				} elseif ( ( $prot['campo'] ?? '' ) === $campo ) {
 					/* translators: %s: valor que oculta as imagens. */
 					$obs = sprintf( __( 'Com o valor "%s", a capa é a imagem padrão e as imagens do participante não viram capa.', 'cedu-inscricoes-campanhas' ), $prot['oculta'] );
@@ -136,6 +156,24 @@ final class Informacoes {
 
 		if ( '' !== ( $id['campo'] ?? '' ) ) {
 			$ex[ $id['campo'] ] = 'abc123';
+		}
+		if ( '' !== Esquema::campo( 'post_wp' ) ) {
+			$ex[ Esquema::campo( 'post_wp' ) ] = 40239;
+		}
+		if ( '' !== Esquema::campo( 'edicao' ) ) {
+			$ex[ Esquema::campo( 'edicao' ) ] = (int) gmdate( 'Y' );
+		}
+		$prem = Esquema::papel( 'premiacao' );
+		if ( '' !== ( $prem['campo'] ?? '' ) && '' !== ( $prem['subcampo'] ?? '' ) ) {
+			$tipos                = array_keys( $prem['termos'] ?? array() );
+			$ex[ $prem['campo'] ] = array( $prem['subcampo'] => $tipos[0] ?? null );
+		}
+		$sort = Esquema::papel( 'sorteio' );
+		if ( '' !== ( $sort['campo'] ?? '' ) ) {
+			$ex[ $sort['campo'] ] = false;
+		}
+		if ( '' !== Esquema::campo( 'atualizado_em' ) ) {
+			$ex[ Esquema::campo( 'atualizado_em' ) ] = gmdate( 'Y-m-d\TH:i:s.000\Z' );
 		}
 		if ( '' !== Esquema::campo( 'titulo' ) ) {
 			$ex[ Esquema::campo( 'titulo' ) ] = 'Nome da campanha';

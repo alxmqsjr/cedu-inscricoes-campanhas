@@ -52,14 +52,16 @@ Content-Type: application/json
 | Status | Quando |
 |---|---|
 | 201 | inscrição criada |
-| 200 | inscrição atualizada (mesmo identificador) |
+| 200 | inscrição atualizada (mesmo identificador ou `wordpressPostId`); com `"ignorada": true`, o envio era mais antigo que o último registrado e nada mudou |
 | 400 | corpo vazio, JSON inválido ou lista em vez de objeto |
 | 401 | chave ausente ou inválida |
 | 403 | recebimento fechado nas Configurações |
-| 409 | o mesmo identificador está sendo processado por outro envio |
+| 409 | o mesmo identificador está sendo processado por outro envio, ou o `wordpressPostId` pertence a outra inscrição do formulário |
 | 503 | nenhuma chave configurada |
 
-Resposta: `{"message": "…", "post_id": 123}`.
+Resposta: `{"message": "…", "post_id": 123, "ignorada": false}`.
+
+Edição, Status (premiação e sorteio) e o vínculo com inscrições antigas vêm do próprio JSON; ver `docs/CAMPOS.md`.
 
 ## Estrutura
 
@@ -94,6 +96,8 @@ bin/montar-zip.sh                 gera o .zip da release
 |---|---|
 | `cedu_inscricoes_campos` | alterar os campos sem editar o plugin (ver `docs/CAMPOS.md`) |
 | `cedu_inscricoes_imagem_padrao_url` | trocar a URL da imagem padrão |
+| `cedu_inscricoes_metas_com_anexos` | metas (padrões LIKE) que guardam listas de IDs de anexos que nunca devem ser apagados; padrão: fotos do Portal (`_portal_fotos_*`) |
+| `cedu_inscricoes_anexo_usado_fora` | marcar outros usos de um anexo, para o plugin não apagá-lo |
 
 ## WP-CLI
 

@@ -60,7 +60,7 @@ final class Plugin {
 	public static function antes_de_apagar( int $post_id, $post = null ): void {
 		$tipo = $post instanceof \WP_Post ? $post->post_type : get_post_type( $post_id );
 		if ( Esquema::POST_TYPE === $tipo ) {
-			Midia::apagar( Midia::anexos_da_inscricao( $post_id ) );
+			Midia::apagar( Midia::anexos_da_inscricao( $post_id ), $post_id );
 		}
 	}
 

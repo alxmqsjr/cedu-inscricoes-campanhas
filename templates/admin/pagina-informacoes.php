@@ -129,9 +129,9 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 	<h2 id="como-funciona"><?php esc_html_e( 'Como funciona', 'cedu-inscricoes-campanhas' ); ?></h2>
 	<ol>
 		<li><?php esc_html_e( 'O formulário externo envia cada inscrição como um JSON para a API do site, com a chave no cabeçalho.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'O plugin confere a chave e se o recebimento está aberto, cria a inscrição (post do tipo "inscricoes") ou atualiza a existente com o mesmo identificador.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'Cada campo configurado vira uma meta do post; a capa e as imagens públicas são baixadas para a Biblioteca de Mídia.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'A inscrição recebe a edição configurada. O Status (premiada, menção etc.) é atribuído depois, à mão, pela equipe.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'O plugin confere a chave e se o recebimento está aberto, e cria a inscrição (post do tipo "inscricoes") ou atualiza a existente: a que tem o mesmo identificador do formulário ou, para inscrições antigas, a indicada no campo wordpressPostId.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Cada campo configurado vira uma meta do post. A capa e as imagens públicas são baixadas para a Biblioteca de Mídia; num reenvio, as imagens com a mesma URL são reaproveitadas, sem novo download.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'A inscrição recebe a edição e o Status (premiação e sorteio) enviados pelo formulário.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'O tema exibe as inscrições (arquivo, página de cada uma e Portal de Resultados) lendo essas metas.', 'cedu-inscricoes-campanhas' ); ?></li>
 	</ol>
 
@@ -141,11 +141,11 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 		<thead><tr><th><?php esc_html_e( 'Resposta', 'cedu-inscricoes-campanhas' ); ?></th><th><?php esc_html_e( 'Quando', 'cedu-inscricoes-campanhas' ); ?></th></tr></thead>
 		<tbody>
 			<tr><td><code>201</code></td><td><?php esc_html_e( 'Inscrição criada. Corpo: {"message": "…", "post_id": 123}', 'cedu-inscricoes-campanhas' ); ?></td></tr>
-			<tr><td><code>200</code></td><td><?php esc_html_e( 'Inscrição atualizada (mesmo identificador de um envio anterior).', 'cedu-inscricoes-campanhas' ); ?></td></tr>
+			<tr><td><code>200</code></td><td><?php esc_html_e( 'Inscrição atualizada (mesmo identificador ou wordpressPostId). Com "ignorada": true, o envio era mais antigo que o último registrado (campo atualizadoEm) e nada foi alterado.', 'cedu-inscricoes-campanhas' ); ?></td></tr>
 			<tr><td><code>400</code></td><td><?php esc_html_e( 'Corpo vazio, JSON inválido ou lista em vez de objeto.', 'cedu-inscricoes-campanhas' ); ?></td></tr>
 			<tr><td><code>401</code></td><td><?php esc_html_e( 'Chave ausente ou errada.', 'cedu-inscricoes-campanhas' ); ?></td></tr>
 			<tr><td><code>403</code></td><td><?php esc_html_e( 'Recebimento fechado (mensagem definida em Configurações).', 'cedu-inscricoes-campanhas' ); ?></td></tr>
-			<tr><td><code>409</code></td><td><?php esc_html_e( 'O mesmo identificador está sendo processado por outro envio; tentar de novo em instantes.', 'cedu-inscricoes-campanhas' ); ?></td></tr>
+			<tr><td><code>409</code></td><td><?php esc_html_e( 'O mesmo identificador está sendo processado por outro envio (tentar de novo em instantes), ou o wordpressPostId aponta para uma inscrição ligada a outro identificador do formulário (nada é alterado).', 'cedu-inscricoes-campanhas' ); ?></td></tr>
 			<tr><td><code>503</code></td><td><?php esc_html_e( 'Nenhuma chave configurada no site.', 'cedu-inscricoes-campanhas' ); ?></td></tr>
 		</tbody>
 	</table>
@@ -193,7 +193,15 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 	<?php if ( $cedu_inscricoes_limpo ) : ?>
 		<div class="notice notice-success inline"><p><?php esc_html_e( 'Lista limpa.', 'cedu-inscricoes-campanhas' ); ?></p></div>
 	<?php endif; ?>
-	<p><?php esc_html_e( 'Campos que chegaram nos envios mas não estão em config/campos.php e por isso NÃO foram gravados. Só os nomes ficam registrados, nunca os valores. Se algum for um campo novo do formulário, configure-o (veja a seção seguinte).', 'cedu-inscricoes-campanhas' ); ?></p>
+	<p><?php esc_html_e( 'Campos que chegaram nos envios mas não estão em config/campos.php e por isso NÃO foram gravados. Só os nomes ficam registrados, nunca os valores. Se algum for um campo novo do formulário, configure-o (veja a seção seguinte). Campos que o formulário envia e que não devem ser gravados ficam na lista "ignorar" do mesmo arquivo e não aparecem aqui.', 'cedu-inscricoes-campanhas' ); ?></p>
+	<?php if ( Esquema::ignorados() ) : ?>
+		<p class="description">
+			<?php
+			/* translators: %s: lista de campos. */
+			echo esc_html( sprintf( __( 'Ignorados de propósito: %s.', 'cedu-inscricoes-campanhas' ), implode( ', ', Esquema::ignorados() ) ) );
+			?>
+		</p>
+	<?php endif; ?>
 	<?php if ( $cedu_inscricoes_ignorados ) : ?>
 		<table class="widefat striped">
 			<thead>
@@ -240,30 +248,40 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 	<h2 id="edicoes"><?php esc_html_e( 'Edições', 'cedu-inscricoes-campanhas' ); ?></h2>
 	<p><?php esc_html_e( 'Cada inscrição pertence a uma edição da campanha (taxonomia "Edição"). O Portal de Resultados e os filtros do painel usam essa marcação para separar os anos.', 'cedu-inscricoes-campanhas' ); ?></p>
 	<ol>
-		<li>
-			<?php
-			printf(
-				/* translators: %s: link para a tela de edições. */
-				esc_html__( 'Crie o termo da nova edição em %s (por exemplo, nome e slug "2027").', 'cedu-inscricoes-campanhas' ),
-				'<a href="' . esc_url( $cedu_inscricoes_url_tax( Esquema::TAX_EDICAO ) ) . '">' . esc_html__( 'Inscrições → Edição', 'cedu-inscricoes-campanhas' ) . '</a>'
-			);
-			?>
-		</li>
+		<li><?php esc_html_e( 'O formulário envia o ano da edição no campo "edicao" (2026, 2027…). A inscrição passa a ter exatamente essa edição, e o termo é criado automaticamente se ainda não existir (nome e slug iguais ao ano). Não é preciso criar o termo antes.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li>
 			<?php
 			printf(
 				/* translators: %s: link para Configurações. */
-				esc_html__( 'Em %s, escolha a nova edição em "Edição das inscrições novas" e salve.', 'cedu-inscricoes-campanhas' ),
+				esc_html__( 'A "Edição das inscrições novas" de %s vale só como reserva, quando o envio não traz o campo "edicao" (ou traz um valor que não é um ano). Nesse caso, ela só é atribuída a inscrições ainda sem edição.', 'cedu-inscricoes-campanhas' ),
 				'<a href="' . esc_url( Admin::url( Admin::PAGINA_CONFIGURACOES ) ) . '">' . esc_html__( 'Configurações', 'cedu-inscricoes-campanhas' ) . '</a>'
 			);
 			?>
 		</li>
-		<li><?php esc_html_e( 'A partir daí, toda inscrição recebida sem edição ganha o novo termo. As inscrições já existentes não mudam, e um reenvio não troca uma edição já marcada.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'O plugin não cria termos: se o termo escolhido for apagado, nenhuma edição é atribuída (a situação acima avisa).', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li>
+			<?php
+			printf(
+				/* translators: %s: link para a tela de edições. */
+				esc_html__( 'Os termos ficam em %s. Para a edição aparecer no Portal de Resultados, confira também a configuração da edição no tema.', 'cedu-inscricoes-campanhas' ),
+				'<a href="' . esc_url( $cedu_inscricoes_url_tax( Esquema::TAX_EDICAO ) ) . '">' . esc_html__( 'Inscrições → Edição', 'cedu-inscricoes-campanhas' ) . '</a>'
+			);
+			?>
+		</li>
 	</ol>
 
 	<h2 id="status"><?php esc_html_e( 'Status (premiadas, menções…)', 'cedu-inscricoes-campanhas' ); ?></h2>
-	<p><?php esc_html_e( 'O Status marca o resultado da inscrição na avaliação. Ele nunca vem do formulário: é atribuído pela equipe depois que as inscrições são avaliadas.', 'cedu-inscricoes-campanhas' ); ?></p>
+	<p><?php esc_html_e( 'O Status marca o resultado da inscrição: premiação e sorteio. Ele vem do formulário e fica sincronizado com ele a cada envio:', 'cedu-inscricoes-campanhas' ); ?></p>
+	<table class="widefat striped">
+		<thead><tr><th><?php esc_html_e( 'No envio', 'cedu-inscricoes-campanhas' ); ?></th><th><?php esc_html_e( 'Status da inscrição', 'cedu-inscricoes-campanhas' ); ?></th></tr></thead>
+		<tbody>
+			<?php foreach ( ( Esquema::papel( 'premiacao' )['termos'] ?? array() ) as $cedu_inscricoes_tipo => $cedu_inscricoes_termos ) : ?>
+				<tr><td><code><?php echo esc_html( ( Esquema::papel( 'premiacao' )['campo'] ?? '' ) . '.' . ( Esquema::papel( 'premiacao' )['subcampo'] ?? '' ) . ' = "' . $cedu_inscricoes_tipo . '"' ); ?></code></td><td><?php echo esc_html( implode( ' + ', $cedu_inscricoes_termos ) ); ?></td></tr>
+			<?php endforeach; ?>
+			<tr><td><code><?php echo esc_html( ( Esquema::papel( 'premiacao' )['campo'] ?? '' ) . '.' . ( Esquema::papel( 'premiacao' )['subcampo'] ?? '' ) . ' = null' ); ?></code></td><td><?php esc_html_e( 'sem premiação (os termos de premiação são retirados)', 'cedu-inscricoes-campanhas' ); ?></td></tr>
+			<tr><td><code><?php echo esc_html( ( Esquema::papel( 'sorteio' )['campo'] ?? '' ) . ' = true / false' ); ?></code></td><td><?php echo esc_html( sprintf( /* translators: %s: termo. */ __( 'marca / retira "%s"', 'cedu-inscricoes-campanhas' ), Esquema::papel( 'sorteio' )['termo'] ?? '' ) ); ?></td></tr>
+		</tbody>
+	</table>
+	<p class="description"><?php esc_html_e( 'Se o envio não trouxer o campo de premiação ou o de sorteio, aquela parte do Status não é alterada. Um tipo de premiação desconhecido também não altera nada. A correspondência entre os valores do formulário e os termos fica em config/campos.php (papéis "premiacao" e "sorteio").', 'cedu-inscricoes-campanhas' ); ?></p>
 	<?php if ( $cedu_inscricoes_status ) : ?>
 		<table class="widefat striped">
 			<thead>
@@ -297,10 +315,9 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 			);
 			?>
 		</li>
-		<li><?php esc_html_e( 'Para uma inscrição: abra-a em Inscrições → Todas as Inscrições → Editar e marque o Status na caixa lateral.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'Para várias de uma vez: em Todas as Inscrições, marque as linhas, escolha "Editar" nas ações em massa e marque o Status. A "Edição rápida" de cada linha também permite.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'Um Status "dentro de" outro (por exemplo, Destaque Nacional dentro de Premiada) conta também como o de cima na página de inscrições do site.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'O Status não é alterado pelos reenvios do formulário.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Ainda é possível marcar o Status à mão (na edição da inscrição, na edição rápida ou nas ações em massa de Todas as Inscrições), mas o próximo envio do formulário daquela inscrição substitui a premiação e o sorteio pelo que o formulário indicar. Para mudanças duradouras, corrija no formulário.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Termos de Status que não são de premiação nem de sorteio nunca são alterados pelo formulário.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Destaque Nacional e Prática Inspiradora ficam dentro de Premiada: o formulário marca os dois termos juntos, como o tema e o Portal de Resultados esperam.', 'cedu-inscricoes-campanhas' ); ?></li>
 	</ol>
 
 	<h2 id="recebimento"><?php esc_html_e( 'Abrir e fechar o recebimento', 'cedu-inscricoes-campanhas' ); ?></h2>
@@ -318,11 +335,11 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 	<ol>
 		<li><?php esc_html_e( 'Compare o JSON do novo formulário com a tabela de campos acima. Se houver campos novos, removidos ou renomeados, ajuste config/campos.php no repositório e publique a nova versão do plugin.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Ajuste o tema (single-inscricoes.php) para exibir os campos novos, se for o caso.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'Crie o termo da nova edição e escolha-o em Configurações.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Confira se o formulário envia o ano certo no campo "edicao" (o termo da edição é criado no primeiro envio). Se quiser, ajuste também a edição de reserva em Configurações.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Troque a imagem padrão em Configurações, se a campanha tiver uma nova arte.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><strong><?php esc_html_e( 'Confira se a constante CEDU_INSCRICOES_API_KEY está no wp-config.php (a situação no topo desta tela mostra). Se for trocar a chave, gere uma nova, atualize o wp-config.php e passe o mesmo valor a quem mantém o formulário.', 'cedu-inscricoes-campanhas' ); ?></strong></li>
 		<li><?php esc_html_e( 'Abra o recebimento e faça um envio de teste. Confira em Gerenciar (edição, imagens, campos) e em "Campos não configurados" acima. Depois apague a inscrição de teste.', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'No fim do prazo, feche o recebimento. Após a avaliação, atribua os Status.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'No fim do prazo, feche o recebimento. Após a avaliação, os resultados (premiação e sorteio) chegam pelo formulário: abra o recebimento para esses envios e confira os Status em Gerenciar.', 'cedu-inscricoes-campanhas' ); ?></li>
 	</ol>
 
 	<h2 id="atualizacoes"><?php esc_html_e( 'Atualizações do plugin', 'cedu-inscricoes-campanhas' ); ?></h2>
@@ -364,7 +381,7 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 	<h2 id="gerenciar"><?php esc_html_e( 'Gerenciar, apagar e mídias', 'cedu-inscricoes-campanhas' ); ?></h2>
 	<ul>
 		<li><?php esc_html_e( 'Gerenciar: busca (título, nome, e-mail, instituição, município ou identificador), filtros por edição e status, e a visão "Possíveis duplicadas" (mesmo título e mesmo e-mail).', 'cedu-inscricoes-campanhas' ); ?></li>
-		<li><?php esc_html_e( 'Apagar é definitivo (não passa pela lixeira) e leva junto a capa e as imagens públicas da inscrição. A imagem padrão compartilhada nunca é apagada. "Apagar todas desta lista" respeita os filtros aplicados e pede a confirmação APAGAR TUDO.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Apagar é definitivo (não passa pela lixeira) e leva junto a capa e as imagens públicas da inscrição. A imagem padrão compartilhada e as fotos usadas em outras partes do site (como as escolhidas no Portal de Resultados) nunca são apagadas. "Apagar todas desta lista" respeita os filtros aplicados e pede a confirmação APAGAR TUDO.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Apagar uma inscrição pela tela nativa do WordPress (esvaziar a lixeira) também apaga a mídia dela.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Mídias: só consulta. Mostra a origem de cada arquivo; não há exclusão de mídias por aqui.', 'cedu-inscricoes-campanhas' ); ?></li>
 	</ul>

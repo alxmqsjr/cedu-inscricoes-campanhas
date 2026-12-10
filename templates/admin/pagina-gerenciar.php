@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 	<div class="notice notice-warning inline icamp-aviso">
 		<p>
-			<?php esc_html_e( 'Apagar aqui é definitivo: sai o post, todas as metas, os termos e os arquivos de mídia da inscrição (capa e imagens públicas). Não passa pela lixeira. A imagem padrão compartilhada nunca é apagada.', 'cedu-inscricoes-campanhas' ); ?>
+			<?php esc_html_e( 'Apagar aqui é definitivo: sai o post, todas as metas, os termos e os arquivos de mídia da inscrição (capa e imagens públicas). Não passa pela lixeira. A imagem padrão compartilhada e as fotos usadas em outras partes do site (como as escolhidas no Portal de Resultados) nunca são apagadas.', 'cedu-inscricoes-campanhas' ); ?>
 		</p>
 	</div>
 
