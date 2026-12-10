@@ -117,7 +117,3 @@ wp eval-file wp-content/plugins/cedu-inscricoes-campanhas/tests/smoke.php
 ```
 
 O teste cria inscrições (com download de imagens) e confere metas, reenvio, imagem padrão, recebimento fechado, campos não configurados, telas e exclusão. No fim, apaga tudo o que criou. Rode só em ambiente de desenvolvimento. O zip da release não leva a pasta `tests/`.
-
-## Licença
-
-GPL-2.0-or-later.
