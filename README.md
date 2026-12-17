@@ -4,7 +4,7 @@ Plugin WordPress que recebe as inscrições das campanhas enviadas por um formul
 
 - **Campos do formulário:** [`config/campos.php`](config/campos.php), com guia em [`docs/CAMPOS.md`](docs/CAMPOS.md). O mesmo guia aparece no painel, em *Inscrições → Informações → Guia dos campos*.
 - **Tutorial de uso:** no painel, *Inscrições → Informações*.
-- **Autor:** [Alexandre Marques](https://github.com/alxmqsjr/)
+- **Autor:** [Alexandre Marques](https://alxmqsjr.com.br)
 
 ## Instalação
 

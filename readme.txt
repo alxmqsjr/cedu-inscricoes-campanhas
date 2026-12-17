@@ -4,7 +4,7 @@ Tags: inscrições, formulário, rest api, gerenciador
 Requires at least: 6.6
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,9 @@ Sem chave configurada, o endpoint responde 503 a todos os envios.
 As configurações, a chave e as inscrições não são afetadas. Para desligar as verificações automáticas: `define( 'CEDU_INSCRICOES_ATUALIZAR', false );` no `wp-config.php`.
 
 == Changelog ==
+
+= 1.1.1 =
+* Link do autor atualizado para https://alxmqsjr.com.br.
 
 = 1.1.0 =
 * Formulário de 2026 em diante: o campo `wordpressPostId` vincula o envio a uma inscrição já existente (inclusive as antigas, sem identificador gravado), que é atualizada em vez de duplicada. Se o post pertencer a outro identificador, o envio é recusado (409).
