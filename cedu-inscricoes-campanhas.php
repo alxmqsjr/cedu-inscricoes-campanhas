@@ -32,9 +32,11 @@ require_once DIR . '/includes/class-post-type.php';
 require_once DIR . '/includes/class-midia.php';
 require_once DIR . '/includes/class-repositorio.php';
 require_once DIR . '/includes/class-importador.php';
+require_once DIR . '/includes/class-exportador.php';
 require_once DIR . '/includes/api/class-autenticacao.php';
 require_once DIR . '/includes/api/class-rest-controller.php';
 require_once DIR . '/includes/api/class-rest-admin.php';
+require_once DIR . '/includes/api/class-rest-exportacao.php';
 require_once DIR . '/includes/class-atualizador.php';
 require_once DIR . '/includes/class-plugin.php';
 

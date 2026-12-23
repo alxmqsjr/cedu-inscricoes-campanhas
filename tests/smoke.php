@@ -97,6 +97,7 @@ if ( 'opcao' === Autenticacao::origem() ) {
 	cedu_inscricoes_t( 'sem cabeçalho → 401', 401 === cedu_inscricoes_req( array( 'id' => 'x' ), null )->get_status() );
 	cedu_inscricoes_t( 'chave errada → 401', 401 === cedu_inscricoes_req( array( 'id' => 'x' ), $chave . 'x' )->get_status() );
 }
+update_option( Config::OPCAO_RECEBIMENTO, '1', false ); // Fechado, tudo responde 403. O valor original volta no fim.
 cedu_inscricoes_t( 'corpo vazio → 400', 400 === cedu_inscricoes_req( '', $chave )->get_status() );
 cedu_inscricoes_t( 'JSON inválido → 400', 400 === cedu_inscricoes_req( '{quebrado', $chave )->get_status() );
 cedu_inscricoes_t( 'lista JSON em vez de objeto → 400', 400 === cedu_inscricoes_req( '[{"id":"x"}]', $chave )->get_status() );

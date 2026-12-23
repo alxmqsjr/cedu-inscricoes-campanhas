@@ -125,6 +125,11 @@ final class Esquema {
 			'ignorar'          => array_values( array_unique( array_filter( array_map( array( self::class, 'nome' ), is_array( $c['ignorar'] ?? null ) ? $c['ignorar'] : array() ) ) ) ),
 		);
 
+		$resultado['pessoais'] = array_values( array_unique( array_filter( array_map( array( self::class, 'nome' ), is_array( $c['pessoais'] ?? null ) ? $c['pessoais'] : array() ) ) ) );
+		foreach ( array( 'rotulos', 'rotulos_edicao' ) as $mapa ) {
+			$resultado[ $mapa ] = array_map( 'strval', array_filter( is_array( $c[ $mapa ] ?? null ) ? $c[ $mapa ] : array(), 'is_scalar' ) );
+		}
+
 		foreach ( self::TIPOS as $tipo ) {
 			$lista              = is_array( $c[ $tipo ] ?? null ) ? $c[ $tipo ] : array();
 			$resultado[ $tipo ] = array_values( array_unique( array_filter( array_map( array( self::class, 'nome' ), $lista ) ) ) );
@@ -308,6 +313,25 @@ final class Esquema {
 		}
 		$campos = array_merge( $campos, self::campos_imagem_publica(), array_keys( self::apelidos() ), self::ignorados() );
 		return array_values( array_unique( array_filter( $campos ) ) );
+	}
+
+	/**
+	 * Campos que identificam quem fez a inscrição.
+	 *
+	 * @return string[]
+	 */
+	public static function pessoais(): array {
+		return self::config()['pessoais'];
+	}
+
+	/**
+	 * Rótulos de exibição.
+	 *
+	 * @param string $mapa "rotulos" (campos) ou "rotulos_edicao" (slug da edição).
+	 * @return array<string, string>
+	 */
+	public static function rotulos( string $mapa ): array {
+		return self::config()[ $mapa ] ?? array();
 	}
 
 	/**

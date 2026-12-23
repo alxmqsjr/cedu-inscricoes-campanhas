@@ -78,17 +78,33 @@ includes/
   class-importador.php            JSON → post + metas + mídia
   class-midia.php                 download, imagem padrão compartilhada, limpeza
   class-repositorio.php           consultas e exclusão
+  class-exportador.php            JSON completo das campanhas, em lotes (só leitura)
   class-cli.php                   wp inscricoes …
   class-atualizador.php           atualizações pelo painel (releases do GitHub)
   api/class-autenticacao.php      chave da API
   api/class-rest-controller.php   POST cedu/v1/inscricao
   api/class-rest-admin.php        rotas internas de exclusão em lotes
-  admin/                          telas Gerenciar, Mídias, Configurações e Informações; colunas; guia
+  api/class-rest-exportacao.php   rotas internas e download do "Criar JSON"
+  admin/                          telas Gerenciar, Mídias, Criar JSON, Configurações e Informações; colunas; guia
 templates/admin/                  HTML das telas
 assets/admin/                     CSS e JS do painel (sem etapa de build)
 tests/smoke.php                   teste de ponta a ponta (wp eval-file)
+tests/prova-json.php              compara o banco com o JSON, registro a registro
+tests/json-http.php               permissões, retomada e download do "Criar JSON"
 bin/montar-zip.sh                 gera o .zip da release
 ```
+
+## Criar JSON
+
+*Inscrições → Criar JSON* gera um arquivo com todos os dados das campanhas até 2024 (`acao`) ou a partir de 2025 (`inscricoes`), por edição ou todas. Só lê: não altera nenhum conteúdo do site.
+
+- Cada registro traz `registro` (colunas, termos e link), `cadastrado_por`, `campos`, `campos_internos` (WordPress e outros plugins), `campos_repetidos` (nomes das metas gravadas mais de uma vez, que viram lista), `arquivos`, `links_externos`, `comentarios`, `revisoes` e `instituicao`.
+- Um valor que não cabe em JSON (texto que não é UTF-8, serialização corrompida) vai em base64, como `{"__codificacao":"base64","__motivo":…,"valor":…}`, e aparece nos avisos.
+- Das contas de usuário, ficam de fora só as credenciais (senha, sessões, tokens). Os nomes do que saiu ficam em `credenciais_omitidas`.
+- O arquivo é gravado fora da pasta pública, na pasta temporária do sistema. Para usar outra, defina `CEDU_INSCRICOES_PASTA_JSON` no `wp-config.php` com o caminho de uma pasta gravável que não seja pública.
+- Ele é apagado depois do download, ou após 24 horas. O plugin guarda quem gerou, quando, a edição e a quantidade, nunca os dados.
+
+**O arquivo contém dados pessoais e sensíveis. Use conforme a LGPD.**
 
 ## Hooks
 
@@ -114,6 +130,8 @@ wp inscricoes chave status
 
 ```
 wp eval-file wp-content/plugins/cedu-inscricoes-campanhas/tests/smoke.php
+wp eval-file wp-content/plugins/cedu-inscricoes-campanhas/tests/prova-json.php
+wp eval-file wp-content/plugins/cedu-inscricoes-campanhas/tests/json-http.php
 ```
 
-O teste cria inscrições (com download de imagens) e confere metas, reenvio, imagem padrão, recebimento fechado, campos não configurados, telas e exclusão. No fim, apaga tudo o que criou. Rode só em ambiente de desenvolvimento. O zip da release não leva a pasta `tests/`.
+O `smoke.php` cria inscrições (com download de imagens) e confere metas, reenvio, imagem padrão, recebimento fechado, campos não configurados, telas e exclusão. No fim, apaga tudo o que criou. Rode só em ambiente de desenvolvimento. O zip da release não leva a pasta `tests/`.

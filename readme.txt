@@ -21,6 +21,7 @@ Recebe as inscrições das campanhas de um formulário externo (JSON via REST) e
 * Atribui a edição configurada (taxonomia `edicao_inscricao`) às inscrições novas.
 * Tela "Gerenciar": busca, filtros, possíveis duplicadas e exclusão definitiva em lotes, com a mídia de cada inscrição.
 * Tela "Mídias": consulta por origem, somente leitura.
+* Tela "Criar JSON": gera e baixa um arquivo com todos os dados das campanhas, de qualquer edição, para levar a outros sistemas.
 * Tela "Informações": situação atual, formato do JSON, campos não configurados e tutorial para novas edições.
 * Comandos WP-CLI: `wp inscricoes importar|listar|apagar|chave`.
 * Atualizações pelo painel a partir das releases do GitHub, ou à mão com o zip da release.

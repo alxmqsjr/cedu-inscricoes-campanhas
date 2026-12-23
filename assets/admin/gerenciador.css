@@ -270,3 +270,139 @@
 .icamp-doc code {
 	font-size: 12px;
 }
+
+/* Criar JSON. */
+.icamp-json > form,
+.icamp-json > section,
+.icamp-json > details,
+.icamp-json .icamp-json-intro {
+	max-width: 960px;
+}
+
+.icamp-json h2:focus {
+	outline: none;
+	box-shadow: none;
+}
+
+.icamp-json .icamp-cartoes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: 16px;
+}
+
+.icamp-json .icamp-cartao {
+	padding: 16px;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+}
+
+.icamp-json .icamp-cartao.icamp-escolhido {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+}
+
+.icamp-json .icamp-cartao-titulo {
+	display: block;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.icamp-json .icamp-cartao-total strong {
+	font-size: 24px;
+}
+
+.icamp-json .icamp-cartao select {
+	display: block;
+	width: 100%;
+	max-width: none;
+	margin-top: 4px;
+}
+
+.icamp-json .icamp-json-quantidade {
+	font-size: 15px;
+}
+
+.icamp-json .icamp-lgpd {
+	padding: 4px 20px 8px;
+	background: #fcf9e8;
+	border: 1px solid #dba617;
+	border-left-width: 6px;
+}
+
+.icamp-json .icamp-lgpd ul {
+	list-style: disc;
+	padding-left: 20px;
+}
+
+.icamp-json .icamp-lgpd .dashicons,
+.icamp-json .icamp-json-curto .dashicons {
+	color: #996800;
+	vertical-align: text-bottom;
+}
+
+.icamp-json .icamp-json-erro,
+.icamp-json .icamp-alerta {
+	color: #b32d2e;
+	font-weight: 600;
+}
+
+.icamp-json .icamp-ok {
+	color: #007017;
+	font-weight: 600;
+}
+
+.icamp-geracao .icamp-barra-preenchida {
+	background: #2271b1;
+}
+
+.icamp-json .icamp-json-conferencia th {
+	width: 220px;
+}
+
+.icamp-json .icamp-json-conferencia td {
+	word-break: break-all;
+}
+
+.icamp-json .icamp-json-avisos,
+.icamp-json .icamp-json-historico {
+	margin-top: 16px;
+}
+
+.icamp-json summary {
+	cursor: pointer;
+}
+
+.icamp-json .icamp-json-historico table {
+	margin-top: 8px;
+}
+
+.icamp-json .icamp-json-botoes,
+.icamp-json .icamp-json-navegar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+
+.icamp-json .icamp-json-codigo {
+	max-height: 480px;
+	overflow: auto;
+	padding: 12px;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	font: 12px/1.5 Consolas, Monaco, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* display: flex acima não pode vencer o atributo hidden. */
+.icamp-json [hidden] {
+	display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.icamp-barra-preenchida {
+		transition: none;
+	}
+}

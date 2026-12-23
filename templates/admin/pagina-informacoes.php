@@ -46,6 +46,7 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 		<li><a href="#nova-edicao"><?php esc_html_e( 'Checklist de nova edição', 'cedu-inscricoes-campanhas' ); ?></a></li>
 		<li><a href="#atualizacoes"><?php esc_html_e( 'Atualizações do plugin', 'cedu-inscricoes-campanhas' ); ?></a></li>
 		<li><a href="#gerenciar"><?php esc_html_e( 'Gerenciar, apagar e mídias', 'cedu-inscricoes-campanhas' ); ?></a></li>
+		<li><a href="#criar-json"><?php esc_html_e( 'Criar JSON', 'cedu-inscricoes-campanhas' ); ?></a></li>
 		<li><a href="#cli"><?php esc_html_e( 'Linha de comando (WP-CLI)', 'cedu-inscricoes-campanhas' ); ?></a></li>
 		<li><a href="#sobre"><?php esc_html_e( 'Sobre', 'cedu-inscricoes-campanhas' ); ?></a></li>
 	</ul>
@@ -384,6 +385,13 @@ $cedu_inscricoes_limpo = ! empty( $_GET['limpo'] );
 		<li><?php esc_html_e( 'Apagar é definitivo (não passa pela lixeira) e leva junto a capa e as imagens públicas da inscrição. A imagem padrão compartilhada e as fotos usadas em outras partes do site (como as escolhidas no Portal de Resultados) nunca são apagadas. "Apagar todas desta lista" respeita os filtros aplicados e pede a confirmação APAGAR TUDO.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Apagar uma inscrição pela tela nativa do WordPress (esvaziar a lixeira) também apaga a mídia dela.', 'cedu-inscricoes-campanhas' ); ?></li>
 		<li><?php esc_html_e( 'Mídias: só consulta. Mostra a origem de cada arquivo; não há exclusão de mídias por aqui.', 'cedu-inscricoes-campanhas' ); ?></li>
+	</ul>
+
+	<h2 id="criar-json"><?php esc_html_e( 'Criar JSON', 'cedu-inscricoes-campanhas' ); ?></h2>
+	<ul>
+		<li><?php esc_html_e( 'Gera um arquivo com todos os dados das campanhas até 2024 (Ações) ou a partir de 2025 (Inscrições), por edição ou todas, para levar a outros sistemas. Só lê: nada é alterado no site.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'O arquivo contém dados pessoais e sensíveis. Use conforme a LGPD.', 'cedu-inscricoes-campanhas' ); ?></li>
+		<li><?php esc_html_e( 'Ele fica fora da pasta pública e é apagado depois do download ou após 24 horas. Se a geração for interrompida, abra a tela de novo e clique em Retomar.', 'cedu-inscricoes-campanhas' ); ?></li>
 	</ul>
 
 	<h2 id="cli"><?php esc_html_e( 'Linha de comando (WP-CLI)', 'cedu-inscricoes-campanhas' ); ?></h2>

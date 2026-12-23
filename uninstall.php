@@ -19,6 +19,7 @@ $cedu_inscricoes_opcoes = array(
 	'cedu_inscricoes_imagem_padrao_url',
 	'cedu_inscricoes_imagem_padrao_id',
 	'cedu_inscricoes_campos_ignorados',
+	'cedu_inscricoes_exportacoes_registro',
 );
 foreach ( $cedu_inscricoes_opcoes as $cedu_inscricoes_opcao ) {
 	delete_option( $cedu_inscricoes_opcao );
@@ -32,5 +33,12 @@ global $wpdb;
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 $cedu_inscricoes_travas = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'cedu_inscricoes_trava_' ) . '%' ) );
 foreach ( $cedu_inscricoes_travas as $cedu_inscricoes_opcao ) {
+	delete_option( $cedu_inscricoes_opcao );
+}
+
+// Gerações do "Criar JSON". Os arquivos já foram apagados na desativação.
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+$cedu_inscricoes_geracoes = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'cedu_inscricoes_exportacao_' ) . '%' ) );
+foreach ( $cedu_inscricoes_geracoes as $cedu_inscricoes_opcao ) {
 	delete_option( $cedu_inscricoes_opcao );
 }

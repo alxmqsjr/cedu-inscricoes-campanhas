@@ -16,6 +16,7 @@ final class Admin {
 
 	public const PAGINA_GERENCIAR     = 'cedu-inscricoes-gerenciar';
 	public const PAGINA_MIDIAS        = 'cedu-inscricoes-midias';
+	public const PAGINA_CRIAR_JSON    = 'cedu-inscricoes-criar-json';
 	public const PAGINA_CONFIGURACOES = 'cedu-inscricoes-configuracoes';
 	public const PAGINA_INFORMACOES   = 'cedu-inscricoes-informacoes';
 
@@ -70,6 +71,15 @@ final class Admin {
 			array( self::class, 'pagina_midias' )
 		);
 
+		$json = add_submenu_page(
+			$pai,
+			__( 'Criar JSON', 'cedu-inscricoes-campanhas' ),
+			__( 'Criar JSON', 'cedu-inscricoes-campanhas' ),
+			self::CAPACIDADE,
+			self::PAGINA_CRIAR_JSON,
+			array( self::class, 'pagina_criar_json' )
+		);
+
 		$config = add_submenu_page(
 			$pai,
 			__( 'Configurações das inscrições', 'cedu-inscricoes-campanhas' ),
@@ -88,7 +98,7 @@ final class Admin {
 			array( Informacoes::class, 'pagina' )
 		);
 
-		self::$telas = array_filter( array( $gerenciar, $midias, $config, $info ) );
+		self::$telas = array_filter( array( $gerenciar, $midias, $json, $config, $info ) );
 
 		if ( $info ) {
 			add_action( "load-{$info}", array( Informacoes::class, 'processar_acoes' ) );
@@ -157,6 +167,37 @@ final class Admin {
 		require DIR . '/templates/admin/pagina-midias.php';
 	}
 
+	/** Tela "Criar JSON". */
+	public static function pagina_criar_json(): void {
+		self::exigir_permissao();
+		$cedu_inscricoes_origens = self::origens_json();
+		foreach ( $cedu_inscricoes_origens as $origem => $cartao ) {
+			$cedu_inscricoes_origens[ $origem ] += Exportador::totais( $origem );
+		}
+		require DIR . '/templates/admin/pagina-criar-json.php';
+	}
+
+	/**
+	 * Textos dos cartões da tela "Criar JSON". O alerta cita só os dados
+	 * que existem em cada origem.
+	 *
+	 * @return array<string, array{titulo: string, texto: string, alerta: string}>
+	 */
+	private static function origens_json(): array {
+		return array(
+			Exportador::TIPO_ACAO => array(
+				'titulo' => __( 'Campanhas até 2024 (Ações)', 'cedu-inscricoes-campanhas' ),
+				'texto'  => __( 'Campanhas das edições antigas, cadastradas direto no site, com a conta de quem cadastrou e a instituição vinculada.', 'cedu-inscricoes-campanhas' ),
+				'alerta' => __( 'O JSON inclui nome, documento (CPF), e-mail, telefone e função das pessoas que cadastraram campanhas, além do endereço e do responsável da instituição e do e-mail e endereço IP de quem comentou. A Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) protege esses dados.', 'cedu-inscricoes-campanhas' ),
+			),
+			Esquema::POST_TYPE    => array(
+				'titulo' => __( 'Campanhas a partir de 2025 (Inscrições)', 'cedu-inscricoes-campanhas' ),
+				'texto'  => __( 'Inscrições recebidas do formulário novo, com os dados de quem se inscreveu, as respostas e os links das evidências.', 'cedu-inscricoes-campanhas' ),
+				'alerta' => __( 'O JSON inclui nome, CPF, e-mail, telefone, endereço, gênero e raça/cor das pessoas que cadastraram campanhas. A Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) protege esses dados.', 'cedu-inscricoes-campanhas' ),
+			),
+		);
+	}
+
 	/**
 	 * CSS e JS só nas telas do plugin.
 	 *
@@ -169,6 +210,28 @@ final class Admin {
 
 		$url = plugin_dir_url( ARQUIVO ) . 'assets/admin/';
 		wp_enqueue_style( 'icamp-admin', $url . 'gerenciador.css', array(), VERSAO );
+
+		if ( str_ends_with( $hook, self::PAGINA_CRIAR_JSON ) ) {
+			Exportador::limpar_vencidos();
+			wp_enqueue_script( 'icamp-criar-json', $url . 'criar-json.js', array(), VERSAO, true );
+			// Não usa wp_localize_script(): ela transformaria os números do estado em texto.
+			wp_add_inline_script(
+				'icamp-criar-json',
+				'window.icampJson = ' . wp_json_encode(
+					array(
+						'rest'    => esc_url_raw( rest_url( Rest_Admin::NAMESPACE . '/' ) ),
+						'nonce'   => wp_create_nonce( 'wp_rest' ),
+						'lote'    => Exportador::LOTE,
+						'estado'  => Exportador::situacao( get_current_user_id() ),
+						'origens' => wp_list_pluck( self::origens_json(), 'titulo' ),
+						'textos'  => self::textos_json(),
+					),
+					JSON_HEX_TAG | JSON_HEX_AMP
+				) . ';',
+				'before'
+			);
+			return;
+		}
 
 		if ( ! self::$tabela instanceof Tabela_Inscricoes ) {
 			return;
@@ -200,6 +263,53 @@ final class Admin {
 					'erro'                  => __( 'Processo interrompido:', 'cedu-inscricoes-campanhas' ),
 				),
 			)
+		);
+	}
+
+	/**
+	 * Textos do JavaScript da tela "Criar JSON".
+	 *
+	 * @return array<string, string>
+	 */
+	private static function textos_json(): array {
+		return array(
+			/* translators: 1: quantidade, 2: campanhas, 3: edição. */
+			'resumo'          => __( 'Serão exportados %1$s registros. %2$s. Edição: %3$s.', 'cedu-inscricoes-campanhas' ),
+			/* translators: %s: quantidade. */
+			'lixeira'         => __( 'Há %s registro(s) desta escolha na lixeira. Incluir também.', 'cedu-inscricoes-campanhas' ),
+			/* translators: 1: feitos, 2: total. */
+			'progresso'       => __( '%1$s de %2$s registros.', 'cedu-inscricoes-campanhas' ),
+			'gravando'        => __( 'Lendo as campanhas e gravando o arquivo…', 'cedu-inscricoes-campanhas' ),
+			'finalizando'     => __( 'Gravando o último lote e conferindo com o banco…', 'cedu-inscricoes-campanhas' ),
+			'cancelando'      => __( 'Cancelando assim que o lote atual terminar…', 'cedu-inscricoes-campanhas' ),
+			'cancelado'       => __( 'Geração interrompida. Você pode retomar do mesmo ponto ou descartar.', 'cedu-inscricoes-campanhas' ),
+			'retomar'         => __( 'Retomar', 'cedu-inscricoes-campanhas' ),
+			'tentar'          => __( 'Tentar de novo', 'cedu-inscricoes-campanhas' ),
+			'erro'            => __( 'O lote falhou:', 'cedu-inscricoes-campanhas' ),
+			'campanhas'       => __( 'Campanhas', 'cedu-inscricoes-campanhas' ),
+			'registros'       => __( 'Registros', 'cedu-inscricoes-campanhas' ),
+			'campos'          => __( 'Campos gravados', 'cedu-inscricoes-campanhas' ),
+			'arquivos'        => __( 'Arquivos do site', 'cedu-inscricoes-campanhas' ),
+			'links'           => __( 'Links externos', 'cedu-inscricoes-campanhas' ),
+			'avisos'          => __( 'Avisos', 'cedu-inscricoes-campanhas' ),
+			'tamanho'         => __( 'Tamanho do arquivo', 'cedu-inscricoes-campanhas' ),
+			/* translators: 1: quantidade no banco, 2: quantidade no arquivo. */
+			'comparar'        => __( '%1$s no banco, %2$s no arquivo', 'cedu-inscricoes-campanhas' ),
+			'igual'           => __( 'JSON criado. As quantidades do banco e do arquivo são iguais.', 'cedu-inscricoes-campanhas' ),
+			'diferente'       => __( 'As quantidades do banco e do arquivo são diferentes: o conteúdo do site mudou durante a geração. Crie o JSON de novo.', 'cedu-inscricoes-campanhas' ),
+			/* translators: %s: quantidade. */
+			'verAvisos'       => __( 'Ver avisos (%s)', 'cedu-inscricoes-campanhas' ),
+			/* translators: %s: quantidade. */
+			'maisAvisos'      => __( '… e mais %s.', 'cedu-inscricoes-campanhas' ),
+			/* translators: %s: data e hora. */
+			'prazo'           => __( 'O arquivo é apagado depois do download ou, se não for baixado, após %s.', 'cedu-inscricoes-campanhas' ),
+			/* translators: %s: quantidade. */
+			'de'              => __( 'de %s', 'cedu-inscricoes-campanhas' ),
+			'copiado'         => __( 'Copiado.', 'cedu-inscricoes-campanhas' ),
+			'selecionado'     => __( 'Texto selecionado: use Ctrl+C para copiar.', 'cedu-inscricoes-campanhas' ),
+			'confirmarApagar' => __( 'Apagar o arquivo gerado do servidor? As campanhas do site não são afetadas.', 'cedu-inscricoes-campanhas' ),
+			'apagado'         => __( 'Arquivo apagado do servidor.', 'cedu-inscricoes-campanhas' ),
+			'baixado'         => __( 'Arquivo baixado e apagado do servidor.', 'cedu-inscricoes-campanhas' ),
 		);
 	}
 

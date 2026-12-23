@@ -73,6 +73,16 @@ Deixe um papel vazio (`''`) para desligá-lo.
 
 Campos que o formulário envia e que **não devem** ser gravados ficam na lista `ignorar`: controle interno do formulário, dados da conta de quem preencheu ou informação que já chega em outro campo. Eles não são gravados e não aparecem em "Campos recebidos e não configurados". Para passar a gravar um deles, tire-o de `ignorar` e coloque-o na lista do tipo certo.
 
+## Rótulos e dados pessoais (`rotulos`, `rotulos_edicao`, `pessoais`)
+
+Usados só pela tela *Criar JSON*. Nenhum deles decide o que é exportado: **todos** os campos gravados vão para o arquivo, com ou sem rótulo.
+
+- `rotulos`: nome legível de cada campo, no `dicionario` do arquivo.
+- `rotulos_edicao`: nome da edição quando difere do termo, por exemplo `'2026' => '2025/26'`.
+- `pessoais`: campos que identificam quem se inscreveu, repetidos em `cadastrado_por`.
+
+Ao acrescentar um campo novo, acrescente também o rótulo dele.
+
 ## Capa
 
 Ordem usada para definir a imagem de destaque:

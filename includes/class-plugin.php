@@ -26,6 +26,8 @@ final class Plugin {
 		Post_Type::registrar();
 		Rest_Controller::registrar();
 		Rest_Admin::registrar();
+		Rest_Exportacao::registrar();
+		Exportador::registrar();
 		Atualizador::registrar();
 
 		add_action( 'before_delete_post', array( self::class, 'antes_de_apagar' ), 10, 2 );
@@ -77,6 +79,7 @@ final class Plugin {
 
 	/** Desativação. */
 	public static function desativar(): void {
+		Exportador::limpar_tudo();
 		flush_rewrite_rules();
 	}
 }
