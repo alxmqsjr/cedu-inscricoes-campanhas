@@ -4,7 +4,7 @@ Tags: inscrições, formulário, rest api, gerenciador
 Requires at least: 6.6
 Tested up to: 6.8
 Requires PHP: 8.0
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,11 @@ Sem chave configurada, o endpoint responde 503 a todos os envios.
 As configurações, a chave e as inscrições não são afetadas. Para desligar as verificações automáticas: `define( 'CEDU_INSCRICOES_ATUALIZAR', false );` no `wp-config.php`.
 
 == Changelog ==
+
+= 1.2.0 =
+* Nova tela "Criar JSON": gera e baixa um arquivo com todos os dados das campanhas até 2024 (Ações) ou a partir de 2025 (Inscrições), por edição ou todas, para levar a outros sistemas. Só lê: nada é alterado no site.
+* O arquivo contém dados pessoais: só administradores geram e baixam, com confirmação de ciência (LGPD). Ele fica fora da pasta pública e é apagado depois do download ou após 24 horas.
+* Senhas, sessões e tokens das contas nunca são exportados.
 
 = 1.1.1 =
 * Link do autor atualizado para https://alxmqsjr.com.br.
